@@ -330,6 +330,11 @@ enum Command {
         #[arg(short, long)]
         category: Option<String>,
     },
+    /// Validate signature files for common issues
+    Check {
+        /// Signature file or directory to validate (default: bundled + ~/.spectral/signatures/)
+        target: Option<PathBuf>,
+    },
 }
 
 // ─── Output helpers ───────────────────────────────────────────────────────────
@@ -356,6 +361,93 @@ fn print_finding(f: &Finding) {
     println!();
 }
 
+// ─── Signature validation ────────────────────────────────────────────────────
+
+#[derive(Debug)]
+struct CheckIssue {
+    sig_id: String,
+    severity: &'static str,
+    message: String,
+}
+
+const VALID_CONFIDENCE: &[&str] = &["high", "medium", "low"];
+const VALID_PREFIXES: &[&str] = &["code/", "agentic/", "infrastructure/", "content/"];
+
+fn check_signatures(sigs: &[Signature], source: &str) -> Vec<CheckIssue> {
+    let mut issues = Vec::new();
+    let mut seen_ids = std::collections::HashSet::new();
+
+    for sig in sigs {
+        // Duplicate IDs
+        if !seen_ids.insert(sig.id.clone()) {
+            issues.push(CheckIssue {
+                sig_id: sig.id.clone(),
+                severity: "ERROR",
+                message: format!("duplicate ID '{}' ({})", sig.id, source),
+            });
+        }
+
+        // Confidence
+        if !VALID_CONFIDENCE.contains(&sig.confidence.as_str()) {
+            issues.push(CheckIssue {
+                sig_id: sig.id.clone(),
+                severity: "ERROR",
+                message: format!("invalid confidence '{}' — must be high/medium/low", sig.confidence),
+            });
+        }
+
+        // Category format
+        if !VALID_PREFIXES.iter().any(|p| sig.category.starts_with(p)) {
+            issues.push(CheckIssue {
+                sig_id: sig.id.clone(),
+                severity: "WARN",
+                message: format!("category '{}' does not start with a known prefix (code|agentic|infrastructure|content)", sig.category),
+            });
+        }
+
+        // Empty indicators
+        if sig.indicators.is_empty() {
+            issues.push(CheckIssue {
+                sig_id: sig.id.clone(),
+                severity: "ERROR",
+                message: "no indicators defined".to_string(),
+            });
+        }
+
+        for ind in &sig.indicators {
+            match ind.kind {
+                IndicatorType::String => {
+                    // Short string rule: bare string < 6 chars risks base64 collision
+                    if ind.pattern.len() < 6 {
+                        issues.push(CheckIssue {
+                            sig_id: sig.id.clone(),
+                            severity: "WARN",
+                            message: format!(
+                                "string indicator '{}' is {} chars — short strings collide with base64. Use regex with word-boundary anchors instead.",
+                                ind.pattern,
+                                ind.pattern.len()
+                            ),
+                        });
+                    }
+                }
+                IndicatorType::Regex => {
+                    // Validate regex compiles
+                    if let Err(e) = Regex::new(&ind.pattern) {
+                        issues.push(CheckIssue {
+                            sig_id: sig.id.clone(),
+                            severity: "ERROR",
+                            message: format!("invalid regex '{}': {}", ind.pattern, e),
+                        });
+                    }
+                }
+                IndicatorType::FilePath => {}
+            }
+        }
+    }
+
+    issues
+}
+
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 fn main() -> Result<()> {
@@ -364,6 +456,47 @@ fn main() -> Result<()> {
     let sigs = load_signatures(cli.sigs.as_deref());
 
     match cli.command {
+        Command::Check { target } => {
+            let (check_sigs, source_label) = match target {
+                Some(ref path) => {
+                    let sigs = if path.is_file() {
+                        // Single file: parse directly
+                        let content = fs::read_to_string(path)?;
+                        let mut v = Vec::new();
+                        for doc in content.split("\n---\n") {
+                            let doc = doc.trim();
+                            if doc.is_empty() { continue; }
+                            match serde_yaml::from_str::<Signature>(doc) {
+                                Ok(s) => v.push(s),
+                                Err(e) => eprintln!("spectral: parse error: {}: {}", path.display(), e),
+                            }
+                        }
+                        v
+                    } else {
+                        load_signatures_from_dir(path)
+                    };
+                    (sigs, path.to_string_lossy().to_string())
+                }
+                None => (load_signatures(None), "bundled + user overlay".to_string()),
+            };
+
+            let issues = check_signatures(&check_sigs, &source_label);
+
+            if issues.is_empty() {
+                println!("spectral check: {} signature(s) — OK", check_sigs.len());
+            } else {
+                let errors = issues.iter().filter(|i| i.severity == "ERROR").count();
+                let warns  = issues.iter().filter(|i| i.severity == "WARN").count();
+                for issue in &issues {
+                    println!("[{}] {} — {}", issue.severity, issue.sig_id, issue.message);
+                }
+                println!("\n{} signature(s) checked — {} error(s), {} warning(s)", check_sigs.len(), errors, warns);
+                if errors > 0 {
+                    std::process::exit(1);
+                }
+            }
+        }
+
         Command::List { category } => {
             let filtered: Vec<&Signature> = sigs.iter()
                 .filter(|s| category.as_ref().map_or(true, |c| s.category.starts_with(c)))

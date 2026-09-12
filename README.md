@@ -269,8 +269,9 @@ spectral list --category agentic
 ```
 spectral scan <target> [OPTIONS]
 spectral list [OPTIONS]
+spectral check [<file.yaml> | <dir>]
 
-Options:
+Options (scan):
   --skip-tests        Skip test/fixture directories (tests, fixtures, cassettes, snapshots, testdata)
   --sigs <dir>        Custom signature directory (overrides bundled + ~/.spectral/signatures/)
   --json              Output JSON to stdout
@@ -278,6 +279,8 @@ Options:
   -c, --category      Filter by category prefix: code | agentic | infrastructure | content
   -h, --help          Show this help
 ```
+
+`spectral check` validates signature files before use: catches invalid confidence levels, unknown category prefixes, invalid regex, duplicate IDs, and short string indicators that risk base64 collision. Exits 1 if errors are found. Run it in CI before merging new signatures.
 
 `--skip-tests` is the recommended flag when auditing production code. Test suites in AI framework repos record live API responses into VCR cassettes and fixture files; without the flag, a codebase like crewAI returns 1261 findings, 94% of which are recorded HTTP responses in its test tree.
 
@@ -323,14 +326,14 @@ Drop new `.yaml` files into `~/.spectral/signatures/` or submit a PR to the sign
 
 ---
 
-## Studies
+## Case Studies
 
-Live scans against real public repos. Results + methodology in `studies/`.
+Live scans against real public repos. Full index and reference corpus in [`case-studies/`](case-studies/INDEX.md).
 
 | Study | Repos | Key finding |
 |-------|-------|-------------|
-| [AI frameworks vs pre-AI](studies/live-scan-2026-09-12.md) | AutoGPT, langchain, anthropic-sdk-python, crewAI, curl, tmux, jq, redis | Pre-AI repos: 0 false positives. `--skip-tests` cuts crewAI noise by 94%. All 3 pre-AI hits were real AI adoption. |
-| [Offensive / Gov / Threat](studies/offsec-gov-threat-2026-09-12.md) | NSA Ghidra, CISA Malcolm, BC-SECURITY Empire, Certipy, PowerSploit, theZoo | 0 findings across all six. Establishes clean baseline. 1 FP found and fixed in CON-020. |
+| [AI frameworks vs pre-AI](case-studies/live-scan-2026-09-12.md) | AutoGPT, langchain, anthropic-sdk-python, crewAI, curl, tmux, jq, redis | Pre-AI repos: 0 false positives. `--skip-tests` cuts crewAI noise 59-94%. All 3 pre-AI hits were real AI adoption. |
+| [Offensive / Gov / Threat](case-studies/offsec-gov-threat-2026-09-12.md) | NSA Ghidra, CISA Malcolm, BC-SECURITY Empire, Certipy, PowerSploit, theZoo | 0 findings across all six. Establishes clean baseline. 1 FP found and fixed in CON-020. |
 
 ---
 
@@ -350,10 +353,9 @@ Open an issue at [github.com/Nicholas-Michael-Kloster/spectral/issues](https://g
 
 ## Contributing
 
-The most useful contributions are new signatures from real incidents. The YAML format is documented above. Submit PRs against the `signatures/` directory.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for signature writing rules, validation guidance, and the reference corpus for false-positive testing.
 
-ID format: `<PREFIX>-<NUM>` where prefix reflects model/framework family:
-`CLU` (Claude), `OAI` (OpenAI), `COP` (Copilot), `GEM` (Gemini), `AGT` (agentic), `INF` (infrastructure), `CON` (content)
+The most useful contributions are new signatures from real incidents. Run `spectral check` on your file before submitting -- it enforces the rules that prevent false positives (short string anchoring, valid confidence levels, regex syntax).
 
 ---
 
