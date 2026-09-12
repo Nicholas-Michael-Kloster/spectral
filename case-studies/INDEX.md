@@ -6,6 +6,7 @@ Live scans against real public repositories. Each study documents target selecti
 |------|-------|-------|----------|-------|
 | 2026-09-12 | [AI frameworks vs pre-AI](live-scan-2026-09-12.md) | AutoGPT, langchain, anthropic-sdk-python, crewAI, curl, tmux, jq, redis | 47-158 (AI); 0-2 (pre-AI) | Established `--skip-tests` flag; confirmed 0 FP on pre-AI corpus |
 | 2026-09-12 | [Offensive / Gov / Threat](offsec-gov-threat-2026-09-12.md) | NSA Ghidra, CISA Malcolm, BC-SECURITY Empire, Certipy, PowerSploit, theZoo | 0 across all six | CON-020 FP found and fixed; baseline established |
+| 2026-09-12 | [Git history attribution](git-history-2026-09-12.md) | spectral, PALA-rust, AutoGPT, curl, Nidhogg | AutoGPT 100% AI; PALA 67.6%; offensive/pre-AI 0% | AutoGPT uses Claude Code; PALA first hit 2026-04-24; leaked toolkit methodology documented |
 
 ## Reference corpus
 

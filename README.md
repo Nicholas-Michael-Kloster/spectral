@@ -33,8 +33,8 @@ Spectral scans files, directories, code repositories, log files, and filesystems
 Applies regex, string, and path-pattern indicators against any target. Text files, source code, log files, configuration, and filesystem paths all scanned in a single pass.
 </td>
 <td width="33%" valign="top">
-<strong>28 Signatures, 4 Categories</strong><br><br>
-Code attribution, agentic framework artifacts, API infrastructure headers, and AI-generated content metadata. Covers Claude, GPT, Copilot, AutoGPT, LangChain, CrewAI, Ollama, HuggingFace, and more.
+<strong>34 Signatures, 4 Categories</strong><br><br>
+Code attribution, agentic framework artifacts, API infrastructure headers, and AI-generated content metadata. Covers Claude, GPT, Copilot, Cursor, Windsurf, Devin, AutoGPT, LangChain, CrewAI, Ollama, HuggingFace, and more.
 </td>
 <td width="33%" valign="top">
 <strong>Structured JSON Output</strong><br><br>
@@ -250,6 +250,10 @@ spectral scan ./target/ --json > findings.json
 # Scan a codebase for AI usage in production code (strip test fixture noise)
 spectral scan ./repo/ --skip-tests
 
+# Scan git commit history for AI attribution (when did this repo first use AI?)
+spectral git ./repo/
+spectral git ./repo/ --since 2025-01-01
+
 # Filter by category
 spectral scan ./logs/ --category infrastructure
 spectral scan ./repo/ --category code
@@ -268,6 +272,7 @@ spectral list --category agentic
 
 ```
 spectral scan <target> [OPTIONS]
+spectral git  <repo>   [OPTIONS]
 spectral list [OPTIONS]
 spectral check [<file.yaml> | <dir>]
 
@@ -334,6 +339,7 @@ Live scans against real public repos. Full index and reference corpus in [`case-
 |-------|-------|-------------|
 | [AI frameworks vs pre-AI](case-studies/live-scan-2026-09-12.md) | AutoGPT, langchain, anthropic-sdk-python, crewAI, curl, tmux, jq, redis | Pre-AI repos: 0 false positives. `--skip-tests` cuts crewAI noise 59-94%. All 3 pre-AI hits were real AI adoption. |
 | [Offensive / Gov / Threat](case-studies/offsec-gov-threat-2026-09-12.md) | NSA Ghidra, CISA Malcolm, BC-SECURITY Empire, Certipy, PowerSploit, theZoo | 0 findings across all six. Establishes clean baseline. 1 FP found and fixed in CON-020. |
+| [Git history attribution](case-studies/git-history-2026-09-12.md) | spectral, PALA-rust, AutoGPT, curl, Nidhogg | AutoGPT's own commits carry Claude Code attribution. PALA first AI commit 2026-04-24. Leaked toolkit methodology documented. |
 
 ---
 

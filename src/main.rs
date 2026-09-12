@@ -104,6 +104,7 @@ const BUNDLED: &[(&str, &str)] = &[
     ("code/claude_code.yaml",          include_str!("../signatures/code/claude_code.yaml")),
     ("code/copilot.yaml",              include_str!("../signatures/code/copilot.yaml")),
     ("code/openai_codex.yaml",         include_str!("../signatures/code/openai_codex.yaml")),
+    ("code/cursor_windsurf.yaml",      include_str!("../signatures/code/cursor_windsurf.yaml")),
     ("agentic/claude_agent.yaml",      include_str!("../signatures/agentic/claude_agent.yaml")),
     ("agentic/autogpt_langchain.yaml", include_str!("../signatures/agentic/autogpt_langchain.yaml")),
     ("infrastructure/api_headers.yaml",include_str!("../signatures/infrastructure/api_headers.yaml")),
@@ -335,6 +336,17 @@ enum Command {
         /// Signature file or directory to validate (default: bundled + ~/.spectral/signatures/)
         target: Option<PathBuf>,
     },
+    /// Scan git commit history for AI attribution artifacts
+    Git {
+        /// Git repository to scan (default: current directory)
+        repo: Option<PathBuf>,
+        /// Only scan commits after this date (YYYY-MM-DD)
+        #[arg(long)]
+        since: Option<String>,
+        /// Output JSON to stdout
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 // ─── Output helpers ───────────────────────────────────────────────────────────
@@ -359,6 +371,136 @@ fn print_finding(f: &Finding) {
         println!("  context:   {}", ctx);
     }
     println!();
+}
+
+// ─── Git history scan ────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize)]
+struct CommitHit {
+    hash: String,
+    date: String,
+    author: String,
+    subject: String,
+    matched: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct GitScanResult {
+    repo: String,
+    commits_scanned: usize,
+    ai_commits: usize,
+    first_hit: Option<CommitHit>,
+    last_hit: Option<CommitHit>,
+    hits: Vec<CommitHit>,
+}
+
+// Patterns applied to raw commit message bodies (subject + body)
+// These are deterministic attribution artifacts, not probabilistic
+struct CommitPattern {
+    label: &'static str,
+    pattern: &'static str,
+}
+
+const COMMIT_PATTERNS: &[CommitPattern] = &[
+    CommitPattern { label: "claude-coauthor",     pattern: r"Co-Authored-By:\s*Claude" },
+    CommitPattern { label: "claude-pr-footer",    pattern: r"Generated with \[Claude Code\]" },
+    CommitPattern { label: "claude-noreply",      pattern: r"noreply@anthropic\.com" },
+    CommitPattern { label: "copilot-coauthor",    pattern: r"Co-Authored-By:.*github-actions\[bot\]" },
+    CommitPattern { label: "gpt-coauthor",        pattern: r"Co-Authored-By:.*openai" },
+    CommitPattern { label: "cursor-agent",        pattern: r"(?i)(generated|written|created) (by|with|using) cursor" },
+    CommitPattern { label: "devin-agent",         pattern: r"Devin AI" },
+    CommitPattern { label: "codeium-author",      pattern: r"(?i)codeium" },
+    CommitPattern { label: "ai-pr-marker",        pattern: r"\[AI\]|\[LLM\]|\[GPT\]|\[Claude\]" },
+];
+
+fn scan_git_history(repo: &Path, since: Option<&str>, quiet: bool) -> Result<GitScanResult> {
+    use std::process::Command;
+
+    let repo_str = repo.to_string_lossy().to_string();
+
+    // Compile patterns once
+    let compiled: Vec<(Regex, &str)> = COMMIT_PATTERNS.iter()
+        .filter_map(|p| Regex::new(p.pattern).ok().map(|r| (r, p.label)))
+        .collect();
+
+    // git log: hash | ISO date | author email | subject
+    let mut args = vec![
+        "-C", &repo_str,
+        "log", "--all",
+        "--format=%H|%ai|%ae|%s",
+    ];
+    let since_str;
+    if let Some(s) = since {
+        since_str = format!("--since={}", s);
+        args.push(&since_str);
+    }
+
+    let log_out = Command::new("git")
+        .args(&args)
+        .output()?;
+
+    if !log_out.status.success() {
+        anyhow::bail!("git log failed: {}", String::from_utf8_lossy(&log_out.stderr));
+    }
+
+    let log = String::from_utf8_lossy(&log_out.stdout);
+    let commits: Vec<(&str, &str, &str, &str)> = log.lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(4, '|');
+            let h = parts.next()?;
+            let d = parts.next()?;
+            let a = parts.next()?;
+            let s = parts.next().unwrap_or("");
+            Some((h, d, a, s))
+        })
+        .collect();
+
+    let total = commits.len();
+    if !quiet {
+        eprintln!("spectral: scanning {} commits in {}", total, repo_str);
+    }
+
+    let mut hits: Vec<CommitHit> = Vec::new();
+
+    for (hash, date, author, subject) in &commits {
+        // Fetch full commit body to catch multi-line footers
+        let body_out = Command::new("git")
+            .args(&["-C", &repo_str, "show", hash, "--format=%B", "--no-patch"])
+            .output()?;
+        let body = String::from_utf8_lossy(&body_out.stdout);
+
+        let mut matched: Vec<String> = Vec::new();
+        for (re, label) in &compiled {
+            if re.is_match(&body) {
+                matched.push(label.to_string());
+            }
+        }
+
+        if !matched.is_empty() {
+            hits.push(CommitHit {
+                hash: hash.to_string(),
+                date: date[..10].to_string(),
+                author: author.to_string(),
+                subject: subject.to_string(),
+                matched,
+            });
+        }
+    }
+
+    let ai_commits = hits.len();
+    // git log is newest-first; reverse for chronological order
+    hits.reverse();
+    let first_hit = hits.first().cloned();
+    let last_hit  = hits.last().cloned();
+
+    Ok(GitScanResult {
+        repo: repo_str,
+        commits_scanned: total,
+        ai_commits,
+        first_hit,
+        last_hit,
+        hits,
+    })
 }
 
 // ─── Signature validation ────────────────────────────────────────────────────
@@ -456,6 +598,46 @@ fn main() -> Result<()> {
     let sigs = load_signatures(cli.sigs.as_deref());
 
     match cli.command {
+        Command::Git { repo, since, json } => {
+            let repo_path = repo.unwrap_or_else(|| PathBuf::from("."));
+            if !repo_path.exists() {
+                anyhow::bail!("path not found: {}", repo_path.display());
+            }
+            let result = scan_git_history(&repo_path, since.as_deref(), cli.quiet)?;
+
+            if json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("repo:             {}", result.repo);
+                println!("commits scanned:  {}", result.commits_scanned);
+                println!("AI commits:       {} ({:.1}%)",
+                    result.ai_commits,
+                    if result.commits_scanned > 0 {
+                        result.ai_commits as f64 / result.commits_scanned as f64 * 100.0
+                    } else { 0.0 });
+
+                if let Some(ref first) = result.first_hit {
+                    println!("first AI commit:  {} {} [{}]  {}", first.date, &first.hash[..8], first.matched.join(", "), first.subject);
+                }
+                if result.ai_commits > 1 {
+                    if let Some(ref last) = result.last_hit {
+                        println!("last AI commit:   {} {} [{}]  {}", last.date, &last.hash[..8], last.matched.join(", "), last.subject);
+                    }
+                }
+
+                if !result.hits.is_empty() && !cli.quiet {
+                    println!("\n--- All AI-attributed commits ---");
+                    for h in &result.hits {
+                        println!("  {} {}  [{}]  {}", h.date, &h.hash[..8], h.matched.join(", "), h.subject);
+                    }
+                }
+
+                if result.ai_commits == 0 {
+                    println!("no AI-attributed commits found");
+                }
+            }
+        }
+
         Command::Check { target } => {
             let (check_sigs, source_label) = match target {
                 Some(ref path) => {
