@@ -8,6 +8,7 @@ Live scans against real public repositories. Each study documents target selecti
 | 2026-09-12 | [Offensive / Gov / Threat](offsec-gov-threat-2026-09-12.md) | NSA Ghidra, CISA Malcolm, BC-SECURITY Empire, Certipy, PowerSploit, theZoo | 0 across all six | CON-020 FP found and fixed; baseline established |
 | 2026-09-12 | [Git history attribution](git-history-2026-09-12.md) | spectral, PALA-rust, AutoGPT, curl, Nidhogg | AutoGPT 100% AI; PALA 67.6%; offensive/pre-AI 0% | AutoGPT uses Claude Code; PALA first hit 2026-04-24; leaked toolkit methodology documented |
 | 2026-09-12 | [Leaked malware + AI threat tools](leaked-and-ai-threat-tools-2026-09-12.md) | Conti v3, Babuk, 9 other malware families, tandem-browser, anamnesis | 0 on pre-AI malware; 60 on Claude-built security tool; 3 on exploit-gen agent | Pre-AI baseline confirmed; Claude Code building defensive + exploit tooling found on GitHub |
+| 2026-09-12 | [AI-written malware scanned by AI-written scanner](ai-written-malware-2026-09-12.md) | aphid (AI/ML infra worm, 1705 lines) | 2 findings (1 TP, 1 FP) | INF-003 correct; AGT-002 FP on OpenAI-compatible message construction; signature narrowed to UUID-anchored patterns |
 
 ## Reference corpus
 
@@ -33,3 +34,4 @@ Repos scanned to date. "Clean" = 0 findings with `--skip-tests`. "True positives
 | Babuk Win32+ESXi (vxug, leaked) | Ransomware source | Clean | Pre-AI era (2021); extracted from vxug archive |
 | hydro13/tandem-browser | Security tool (Claude-built) | 60 findings | Browser malware-detection tool built with Claude Code; 21x CLU-001, 7x AGT-001 |
 | SeanHeelan/anamnesis | Exploit-gen research | 3 findings | Claude Agent SDK autonomous exploit primitive finder; AGT-002 on live session transcripts |
+| aphid (VDT tools, local) | AI-written worm | 2 findings (1 TP, 1 FP) | INF-003 on Ollama target; AGT-002 FP on message construction code; led to AGT-002 v1.1 fix |
