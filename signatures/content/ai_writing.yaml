@@ -108,8 +108,8 @@ description: C2PA (Coalition for Content Provenance and Authenticity) metadata e
 technique: Content provenance tracking
 match_all: false
 indicators:
-  - type: string
-    pattern: 'c2pa'
+  - type: regex
+    pattern: '\bc2pa\.(assertions|manifest|claim|ingredient)\b'
   - type: string
     pattern: 'contentCredentials'
   - type: string

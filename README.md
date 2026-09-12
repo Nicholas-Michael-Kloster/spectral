@@ -329,7 +329,8 @@ Live scans against real public repos. Results + methodology in `studies/`.
 
 | Study | Repos | Key finding |
 |-------|-------|-------------|
-| [2026-09-12](studies/live-scan-2026-09-12.md) | AutoGPT, langchain, anthropic-sdk-python, crewAI, curl, tmux, jq, redis | Pre-AI repos: 0 false positives. `--skip-tests` cuts crewAI noise by 94%. All 3 pre-AI hits were real AI adoption. |
+| [AI frameworks vs pre-AI](studies/live-scan-2026-09-12.md) | AutoGPT, langchain, anthropic-sdk-python, crewAI, curl, tmux, jq, redis | Pre-AI repos: 0 false positives. `--skip-tests` cuts crewAI noise by 94%. All 3 pre-AI hits were real AI adoption. |
+| [Offensive / Gov / Threat](studies/offsec-gov-threat-2026-09-12.md) | NSA Ghidra, CISA Malcolm, BC-SECURITY Empire, Certipy, PowerSploit, theZoo | 0 findings across all six. Establishes clean baseline. 1 FP found and fixed in CON-020. |
 
 ---
 
