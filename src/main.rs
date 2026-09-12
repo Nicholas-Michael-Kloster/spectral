@@ -320,6 +320,9 @@ enum Command {
         /// Skip .git directories
         #[arg(long, default_value_t = true)]
         skip_git: bool,
+        /// Skip test/fixture directories (tests, fixtures, cassettes, snapshots, testdata, vcr_cassettes)
+        #[arg(long, default_value_t = false)]
+        skip_tests: bool,
     },
     /// List all loaded signatures
     List {
@@ -375,7 +378,7 @@ fn main() -> Result<()> {
             }
         }
 
-        Command::Scan { target, category, skip_git } => {
+        Command::Scan { target, category, skip_git, skip_tests } => {
             if !target.exists() {
                 anyhow::bail!("target not found: {}", target.display());
             }
@@ -383,6 +386,13 @@ fn main() -> Result<()> {
             let filtered_sigs: Vec<Signature> = sigs.into_iter()
                 .filter(|s| category.as_ref().map_or(true, |c| s.category.starts_with(c)))
                 .collect();
+
+            const SKIP_TEST_DIRS: &[&str] = &[
+                "test", "tests", "__tests__", "spec", "specs",
+                "fixtures", "cassettes", "vcr_cassettes",
+                "recordings", "snapshots", "__snapshots__",
+                "testdata", "test_data",
+            ];
 
             let mut all_findings: Vec<Finding> = Vec::new();
             let mut seen_ids: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
@@ -392,6 +402,12 @@ fn main() -> Result<()> {
                 .filter_entry(|e| {
                     if skip_git && e.file_name() == ".git" {
                         return false;
+                    }
+                    if skip_tests && e.file_type().is_dir() {
+                        let name = e.file_name().to_string_lossy();
+                        if SKIP_TEST_DIRS.iter().any(|&d| name.eq_ignore_ascii_case(d)) {
+                            return false;
+                        }
                     }
                     true
                 });

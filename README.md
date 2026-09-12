@@ -247,6 +247,9 @@ spectral scan ./target/
 # Scan with JSON output
 spectral scan ./target/ --json > findings.json
 
+# Scan a codebase for AI usage in production code (strip test fixture noise)
+spectral scan ./repo/ --skip-tests
+
 # Filter by category
 spectral scan ./logs/ --category infrastructure
 spectral scan ./repo/ --category code
@@ -268,12 +271,15 @@ spectral scan <target> [OPTIONS]
 spectral list [OPTIONS]
 
 Options:
+  --skip-tests        Skip test/fixture directories (tests, fixtures, cassettes, snapshots, testdata)
   --sigs <dir>        Custom signature directory (overrides bundled + ~/.spectral/signatures/)
   --json              Output JSON to stdout
   -q, --quiet         Suppress progress output
   -c, --category      Filter by category prefix: code | agentic | infrastructure | content
   -h, --help          Show this help
 ```
+
+`--skip-tests` is the recommended flag when auditing production code. Test suites in AI framework repos record live API responses into VCR cassettes and fixture files; without the flag, a codebase like crewAI returns 1261 findings, 94% of which are recorded HTTP responses in its test tree.
 
 ---
 
@@ -314,6 +320,16 @@ tags: [claude, code-generation, commit, attribution]
 **Category structure:** `code/commit`, `code/comment`, `code/config`, `agentic/filesystem`, `agentic/logs`, `agentic/config`, `infrastructure/headers`, `content/text`, `content/email`, `content/image`, `content/provenance`
 
 Drop new `.yaml` files into `~/.spectral/signatures/` or submit a PR to the signatures directory.
+
+---
+
+## Studies
+
+Live scans against real public repos. Results + methodology in `studies/`.
+
+| Study | Repos | Key finding |
+|-------|-------|-------------|
+| [2026-09-12](studies/live-scan-2026-09-12.md) | AutoGPT, langchain, anthropic-sdk-python, crewAI, curl, tmux, jq, redis | Pre-AI repos: 0 false positives. `--skip-tests` cuts crewAI noise by 94%. All 3 pre-AI hits were real AI adoption. |
 
 ---
 
