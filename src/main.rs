@@ -1,0 +1,442 @@
+use anyhow::Result;
+use clap::{Parser, Subcommand};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use walkdir::WalkDir;
+
+// ─── Signature schema ────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum IndicatorType {
+    Regex,
+    String,
+    FilePath,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct Indicator {
+    #[serde(rename = "type")]
+    kind: IndicatorType,
+    pattern: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct Signature {
+    id: String,
+    name: String,
+    #[allow(dead_code)]
+    version: String,
+    category: String,
+    model_family: String,
+    confidence: String,
+    description: String,
+    #[serde(default)]
+    technique: String,
+    #[serde(default)]
+    match_all: bool,
+    indicators: Vec<Indicator>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    tags: Vec<String>,
+}
+
+// ─── Findings ────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Serialize)]
+struct Finding {
+    id: String,
+    name: String,
+    category: String,
+    model_family: String,
+    confidence: String,
+    description: String,
+    technique: String,
+    indicators_matched: Vec<String>,
+    file: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct ScanResult {
+    target: String,
+    signatures_loaded: usize,
+    findings_count: usize,
+    findings: Vec<Finding>,
+}
+
+// ─── Signature loading ────────────────────────────────────────────────────────
+
+fn load_signatures_from_dir(dir: &Path) -> Vec<Signature> {
+    let mut sigs = Vec::new();
+    if !dir.exists() {
+        return sigs;
+    }
+    for entry in WalkDir::new(dir).into_iter().filter_map(|e| e.ok()) {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("yaml") {
+            continue;
+        }
+        let content = match fs::read_to_string(path) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        // YAML files may contain multiple documents separated by ---
+        for doc in content.split("\n---\n") {
+            let doc = doc.trim();
+            if doc.is_empty() {
+                continue;
+            }
+            match serde_yaml::from_str::<Signature>(doc) {
+                Ok(sig) => sigs.push(sig),
+                Err(e) => eprintln!("spectral: warning: {}: {}", path.display(), e),
+            }
+        }
+    }
+    sigs
+}
+
+// Bundled signatures — embedded at compile time so binary works standalone
+const BUNDLED: &[(&str, &str)] = &[
+    ("code/claude_code.yaml",          include_str!("../signatures/code/claude_code.yaml")),
+    ("code/copilot.yaml",              include_str!("../signatures/code/copilot.yaml")),
+    ("code/openai_codex.yaml",         include_str!("../signatures/code/openai_codex.yaml")),
+    ("agentic/claude_agent.yaml",      include_str!("../signatures/agentic/claude_agent.yaml")),
+    ("agentic/autogpt_langchain.yaml", include_str!("../signatures/agentic/autogpt_langchain.yaml")),
+    ("infrastructure/api_headers.yaml",include_str!("../signatures/infrastructure/api_headers.yaml")),
+    ("content/ai_writing.yaml",        include_str!("../signatures/content/ai_writing.yaml")),
+];
+
+fn load_bundled_signatures() -> Vec<Signature> {
+    let mut sigs = Vec::new();
+    for (name, content) in BUNDLED {
+        for doc in content.split("\n---\n") {
+            let doc = doc.trim();
+            if doc.is_empty() {
+                continue;
+            }
+            match serde_yaml::from_str::<Signature>(doc) {
+                Ok(sig) => sigs.push(sig),
+                Err(e) => eprintln!("spectral: warning: {}: {}", name, e),
+            }
+        }
+    }
+    sigs
+}
+
+fn load_signatures(custom_dir: Option<&Path>) -> Vec<Signature> {
+    match custom_dir {
+        Some(dir) => load_signatures_from_dir(dir),
+        None => {
+            // Bundled first, then overlay from ~/.spectral/signatures/ if present
+            let mut sigs = load_bundled_signatures();
+            if let Some(home) = home_dir() {
+                let user_dir = home.join(".spectral").join("signatures");
+                sigs.extend(load_signatures_from_dir(&user_dir));
+            }
+            sigs
+        }
+    }
+}
+
+fn home_dir() -> Option<PathBuf> {
+    std::env::var("HOME").ok().map(PathBuf::from)
+        .or_else(|| std::env::var("USERPROFILE").ok().map(PathBuf::from))
+}
+
+// ─── Matching ─────────────────────────────────────────────────────────────────
+
+const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024; // 16MB cap
+
+fn indicator_matches_content(indicator: &Indicator, content: &str) -> bool {
+    match indicator.kind {
+        IndicatorType::Regex => {
+            Regex::new(&indicator.pattern)
+                .map(|re| re.is_match(content))
+                .unwrap_or(false)
+        }
+        IndicatorType::String => content.contains(&indicator.pattern),
+        IndicatorType::FilePath => false,
+    }
+}
+
+fn indicator_matches_path(indicator: &Indicator, path_str: &str) -> bool {
+    if indicator.kind != IndicatorType::FilePath {
+        return false;
+    }
+    // Simple glob support: split on * and check all parts appear in order
+    if indicator.pattern.contains('*') {
+        let parts: Vec<&str> = indicator.pattern.split('*').filter(|s| !s.is_empty()).collect();
+        let mut remaining = path_str;
+        for part in parts {
+            match remaining.find(part) {
+                Some(idx) => remaining = &remaining[idx + part.len()..],
+                None => return false,
+            }
+        }
+        true
+    } else {
+        path_str.contains(&indicator.pattern)
+    }
+}
+
+fn apply_signature_to_content(sig: &Signature, content: &str, file: &str) -> Option<Finding> {
+    let content_indicators: Vec<&Indicator> = sig.indicators.iter()
+        .filter(|i| i.kind != IndicatorType::FilePath)
+        .collect();
+
+    if content_indicators.is_empty() {
+        return None;
+    }
+
+    let matched: Vec<String> = content_indicators.iter()
+        .filter(|i| indicator_matches_content(i, content))
+        .map(|i| i.pattern.clone())
+        .collect();
+
+    if matched.is_empty() {
+        return None;
+    }
+
+    if sig.match_all && matched.len() < content_indicators.len() {
+        return None;
+    }
+
+    Some(Finding {
+        id: sig.id.clone(),
+        name: sig.name.clone(),
+        category: sig.category.clone(),
+        model_family: sig.model_family.clone(),
+        confidence: sig.confidence.clone(),
+        description: sig.description.clone(),
+        technique: sig.technique.clone(),
+        indicators_matched: matched,
+        file: file.to_string(),
+        context: None,
+    })
+}
+
+fn apply_signature_to_path(sig: &Signature, path_str: &str) -> Option<Finding> {
+    let path_indicators: Vec<&Indicator> = sig.indicators.iter()
+        .filter(|i| i.kind == IndicatorType::FilePath)
+        .collect();
+
+    if path_indicators.is_empty() {
+        return None;
+    }
+
+    let matched: Vec<String> = path_indicators.iter()
+        .filter(|i| indicator_matches_path(i, path_str))
+        .map(|i| i.pattern.clone())
+        .collect();
+
+    if matched.is_empty() {
+        return None;
+    }
+
+    Some(Finding {
+        id: sig.id.clone(),
+        name: sig.name.clone(),
+        category: sig.category.clone(),
+        model_family: sig.model_family.clone(),
+        confidence: sig.confidence.clone(),
+        description: sig.description.clone(),
+        technique: sig.technique.clone(),
+        indicators_matched: matched,
+        file: path_str.to_string(),
+        context: Some("filesystem artifact".to_string()),
+    })
+}
+
+fn scan_entry(path: &Path, sigs: &[Signature]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    let path_str = path.to_string_lossy();
+
+    // Path-based signatures (apply to every entry — file or dir)
+    for sig in sigs {
+        if let Some(f) = apply_signature_to_path(sig, &path_str) {
+            findings.push(f);
+        }
+    }
+
+    // Content-based signatures (files only, text only, size-capped)
+    if path.is_file() {
+        let size = path.metadata().map(|m| m.len()).unwrap_or(0);
+        if size == 0 || size > MAX_FILE_BYTES {
+            return findings;
+        }
+        if let Ok(content) = fs::read_to_string(path) {
+            let content_sigs: Vec<&Signature> = sigs.iter()
+                .filter(|s| s.indicators.iter().any(|i| i.kind != IndicatorType::FilePath))
+                .collect();
+            for sig in content_sigs {
+                if let Some(f) = apply_signature_to_content(sig, &content, &path_str) {
+                    findings.push(f);
+                }
+            }
+        }
+    }
+
+    findings
+}
+
+// ─── CLI ─────────────────────────────────────────────────────────────────────
+
+#[derive(Parser)]
+#[command(
+    name    = "spectral",
+    version = "0.1.0",
+    about   = "AI artifact scanner — detects indicators of AI/LLM activity in files, code, logs, and filesystems"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+
+    /// Custom signature directory (overrides bundled + ~/.spectral/signatures/)
+    #[arg(long, global = true)]
+    sigs: Option<PathBuf>,
+
+    /// Output JSON to stdout
+    #[arg(long, global = true)]
+    json: bool,
+
+    /// Suppress all output except findings
+    #[arg(short, long, global = true)]
+    quiet: bool,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Scan a file, directory, or log for AI artifacts
+    Scan {
+        /// Target to scan
+        target: PathBuf,
+        /// Filter by category prefix (e.g. code, agentic, infrastructure, content)
+        #[arg(short, long)]
+        category: Option<String>,
+        /// Skip .git directories
+        #[arg(long, default_value_t = true)]
+        skip_git: bool,
+    },
+    /// List all loaded signatures
+    List {
+        /// Filter by category prefix
+        #[arg(short, long)]
+        category: Option<String>,
+    },
+}
+
+// ─── Output helpers ───────────────────────────────────────────────────────────
+
+fn confidence_label(c: &str) -> &str {
+    match c {
+        "high"   => "HIGH  ",
+        "medium" => "MED   ",
+        "low"    => "LOW   ",
+        other    => other,
+    }
+}
+
+fn print_finding(f: &Finding) {
+    println!("[{}] {} ({})", confidence_label(&f.confidence), f.name, f.id);
+    println!("  model:     {}", f.model_family);
+    println!("  category:  {}", f.category);
+    println!("  technique: {}", f.technique);
+    println!("  file:      {}", f.file);
+    println!("  matched:   {}", f.indicators_matched.join(" | "));
+    if let Some(ctx) = &f.context {
+        println!("  context:   {}", ctx);
+    }
+    println!();
+}
+
+// ─── Main ─────────────────────────────────────────────────────────────────────
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+
+    let sigs = load_signatures(cli.sigs.as_deref());
+
+    match cli.command {
+        Command::List { category } => {
+            let filtered: Vec<&Signature> = sigs.iter()
+                .filter(|s| category.as_ref().map_or(true, |c| s.category.starts_with(c)))
+                .collect();
+            println!("{:<12} {:<40} {:<8} {}", "ID", "NAME", "CONF", "MODEL");
+            println!("{}", "-".repeat(80));
+            for sig in &filtered {
+                println!("{:<12} {:<40} {:<8} {}", sig.id, sig.name, sig.confidence, sig.model_family);
+            }
+            if !cli.quiet {
+                eprintln!("\n{} signature(s) loaded", filtered.len());
+            }
+        }
+
+        Command::Scan { target, category, skip_git } => {
+            if !target.exists() {
+                anyhow::bail!("target not found: {}", target.display());
+            }
+
+            let filtered_sigs: Vec<Signature> = sigs.into_iter()
+                .filter(|s| category.as_ref().map_or(true, |c| s.category.starts_with(c)))
+                .collect();
+
+            let mut all_findings: Vec<Finding> = Vec::new();
+            let mut seen_ids: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+
+            let walker = WalkDir::new(&target)
+                .into_iter()
+                .filter_entry(|e| {
+                    if skip_git && e.file_name() == ".git" {
+                        return false;
+                    }
+                    true
+                });
+
+            for entry in walker.filter_map(|e| e.ok()) {
+                let findings = scan_entry(entry.path(), &filtered_sigs);
+                for f in findings {
+                    // Deduplicate: same signature + same file
+                    let key = (f.id.clone(), f.file.clone());
+                    if seen_ids.insert(key) {
+                        all_findings.push(f);
+                    }
+                }
+            }
+
+            // Sort by confidence (high first), then by id
+            all_findings.sort_by(|a, b| {
+                let conf_order = |c: &str| match c { "high" => 0, "medium" => 1, _ => 2 };
+                conf_order(&a.confidence).cmp(&conf_order(&b.confidence))
+                    .then(a.id.cmp(&b.id))
+            });
+
+            let result = ScanResult {
+                target: target.to_string_lossy().to_string(),
+                signatures_loaded: filtered_sigs.len(),
+                findings_count: all_findings.len(),
+                findings: all_findings,
+            };
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if result.findings.is_empty() {
+                if !cli.quiet {
+                    println!("spectral: no AI artifacts detected in {}", result.target);
+                }
+            } else {
+                if !cli.quiet {
+                    println!("spectral: {} finding(s) in {}\n", result.findings_count, result.target);
+                }
+                for f in &result.findings {
+                    print_finding(f);
+                }
+            }
+        }
+    }
+
+    Ok(())
+}

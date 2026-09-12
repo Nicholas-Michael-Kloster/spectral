@@ -1,0 +1,350 @@
+<div align="center">
+
+<h1>spectral</h1>
+
+<p><strong>AI artifact scanner. Detects indicators of AI/LLM activity the same way threat intel detects malware.</strong></p>
+
+<p>Text classifiers tell you "probably AI." Spectral tells you which model, which framework, and what it left behind.</p>
+
+<p>
+<a href="#features--benefits">Features & Benefits</a> &nbsp;|&nbsp;
+<a href="#the-spectral-difference">What Makes It Different</a> &nbsp;|&nbsp;
+<a href="#use-cases">Use Cases</a> &nbsp;|&nbsp;
+<a href="#claude-code-integration">Claude Code</a> &nbsp;|&nbsp;
+<a href="#installation">Installation</a>
+</p>
+
+</div>
+
+---
+
+## Features & Benefits
+
+<img src="assets/accent.svg">
+
+**Metadata-first AI forensics. Signature-based. No probabilistic guessing.**
+
+Spectral scans files, directories, code repositories, log files, and filesystems for indicators of AI/LLM activity. It matches against a community-maintained signature database covering model attribution artifacts, agent framework deployments, API infrastructure, and AI-generated content metadata. Each finding includes the matched model family, technique, and the exact indicator that triggered it.
+
+<table>
+<tr>
+<td width="33%" valign="top">
+<strong>Signature Scanning</strong><br><br>
+Applies regex, string, and path-pattern indicators against any target. Text files, source code, log files, configuration, and filesystem paths all scanned in a single pass.
+</td>
+<td width="33%" valign="top">
+<strong>28 Signatures, 4 Categories</strong><br><br>
+Code attribution, agentic framework artifacts, API infrastructure headers, and AI-generated content metadata. Covers Claude, GPT, Copilot, AutoGPT, LangChain, CrewAI, Ollama, HuggingFace, and more.
+</td>
+<td width="33%" valign="top">
+<strong>Structured JSON Output</strong><br><br>
+Every finding includes signature ID, model family, category, technique, matched indicators, and file path. Pipe directly into Claude Code or any downstream processor.
+</td>
+</tr>
+</table>
+
+- **Model attribution** — findings map to specific model families, not generic "AI detected"
+- **Filesystem artifact detection** — agentic framework deployments leave files; spectral finds them
+- **API infrastructure signatures** — Anthropic, OpenAI, Ollama, HuggingFace, and OpenRouter headers in HTTP logs
+- **Content metadata** — C2PA provenance, Stable Diffusion EXIF, Midjourney filename patterns
+- **Community-maintained** — YAML signature format designed for contributions; `~/.spectral/signatures/` overlays the bundled set
+- **Bundled signatures** — binary ships with the full signature database embedded; works offline, no setup
+
+---
+
+## The Spectral Difference
+
+<img src="assets/accent.svg">
+
+<table>
+<tr>
+<td width="25%" align="center" valign="top">
+<br>
+<strong>Indicators, Not Probabilities &raquo;</strong>
+<br><br>
+Text classifiers output a confidence score from a neural net. Spectral outputs the exact string, regex match, or path pattern that triggered the finding.
+<br><br>
+
+- Deterministic: same input, same output
+- Auditable: you can see exactly what matched
+- No false positives from probabilistic drift
+
+</td>
+<td width="25%" align="center" valign="top">
+<br>
+<strong>Model Attribution &raquo;</strong>
+<br><br>
+Every signature maps to a specific model family or agent framework.
+<br><br>
+
+- Anthropic/Claude vs OpenAI/GPT vs GitHub/Copilot
+- Agent framework: AutoGPT, LangChain, CrewAI, MCP
+- Infrastructure: which API endpoint, which proxy
+
+</td>
+<td width="25%" align="center" valign="top">
+<br>
+<strong>Agentic Artifact Detection &raquo;</strong>
+<br><br>
+Autonomous AI agents leave filesystem artifacts. Nobody else is scanning for these.
+<br><br>
+
+- Claude Code session files and project configs
+- AutoGPT workspace and memory backends
+- LangChain cache and serialized chains
+- MCP tool server configurations
+
+</td>
+<td width="25%" align="center" valign="top">
+<br>
+<strong>Extensible Signature DB &raquo;</strong>
+<br><br>
+YAML format. One signature per document block. Drop files into <code>~/.spectral/signatures/</code> and they load automatically.
+<br><br>
+
+- Contribute signatures from real incidents
+- Version-tracked in the signatures repo
+- Same model as YARA community rules
+
+</td>
+</tr>
+</table>
+
+---
+
+## Use Cases
+
+<img src="assets/accent.svg">
+
+Runs on Linux and Windows. Scans files, directories, disk images, git repos, log files, and live filesystems.
+
+<table>
+<tr>
+<td width="33%" align="center" valign="top">
+<br>
+<strong>INCIDENT RESPONSE</strong>
+<br><br>
+Determine whether an attacker used AI tools to develop malware, generate phishing content, or run autonomous agent attacks. Extract model attribution from artifacts found on compromised hosts.
+<br><br>
+</td>
+<td width="33%" align="center" valign="top">
+<br>
+<strong>FORENSIC ANALYSIS</strong>
+<br><br>
+Identify AI-generated or AI-modified artifacts in disk images and file collections. Detect agentic framework deployments left behind after an intrusion.
+<br><br>
+</td>
+<td width="33%" align="center" valign="top">
+<br>
+<strong>THREAT INTEL</strong>
+<br><br>
+Enrich malware samples and phishing artifacts with AI attribution data. Track which AI tools and frameworks specific threat actors are using across campaigns.
+<br><br>
+</td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="top">
+<br>
+<strong>COMPLIANCE & SHADOW AI</strong>
+<br><br>
+Detect unauthorized AI tool usage in enterprise environments. Find API calls to external AI services in proxy logs and identify employees sending data to personal AI accounts.
+<br><br>
+</td>
+<td width="33%" align="center" valign="top">
+<br>
+<strong>CONTENT AUTHENTICITY</strong>
+<br><br>
+Identify AI-generated images, documents, and media through metadata signatures. Detect C2PA provenance markers, Stable Diffusion EXIF artifacts, and AI writing tool metadata.
+<br><br>
+</td>
+<td width="33%" align="center" valign="top">
+<br>
+<strong>RED TEAM OPSEC</strong>
+<br><br>
+Verify that AI-generated artifacts used in an engagement are clean before deployment. Catch attribution artifacts before the blue team does.
+<br><br>
+</td>
+</tr>
+</table>
+
+---
+
+## Claude Code Integration
+
+<img src="assets/accent.svg">
+
+Spectral was built with Claude Code. It is designed to run inside a Claude Code session.
+
+Scan an artifact, pipe the JSON to Claude, and ask it to explain what each finding means for the incident. The full analysis stays in one terminal session without switching tools or losing context.
+
+```bash
+# Scan a suspicious repository
+spectral scan ./suspicious_repo/ --json > findings.json
+
+# Scan HTTP logs for AI API usage
+spectral scan /var/log/nginx/access.log --category infrastructure --json
+
+# Ask Claude Code: "Read findings.json. What AI tools were involved in this incident?"
+```
+
+Claude reads the structured output and maps findings to techniques, identifies which model family was most likely responsible, and flags which artifacts are highest priority for further investigation.
+
+```json
+{
+  "target": "./suspicious_repo/",
+  "signatures_loaded": 28,
+  "findings_count": 4,
+  "findings": [
+    {
+      "id": "CLU-003",
+      "name": "claude_code_pr_footer",
+      "category": "code/commit",
+      "model_family": "Anthropic/Claude",
+      "confidence": "high",
+      "technique": "AI-assisted code development",
+      "indicators_matched": ["Co-Authored-By: Claude Sonnet"],
+      "file": "./suspicious_repo/README.md"
+    },
+    {
+      "id": "AGT-010",
+      "name": "autogpt_workspace_artifacts",
+      "category": "agentic/filesystem",
+      "model_family": "OpenAI/AutoGPT",
+      "confidence": "high",
+      "technique": "Autonomous agent deployment",
+      "indicators_matched": ["auto_gpt_workspace"],
+      "file": "./suspicious_repo/auto_gpt_workspace",
+      "context": "filesystem artifact"
+    }
+  ]
+}
+```
+
+---
+
+## Installation
+
+Requires Rust stable.
+
+```bash
+git clone https://github.com/Nicholas-Michael-Kloster/spectral.git
+cd spectral
+cargo build --release
+```
+
+Binary lands at `target/release/spectral`. The full signature database is embedded in the binary — no separate install step, no config directory required.
+
+To extend with custom signatures, drop YAML files into `~/.spectral/signatures/`. They load automatically alongside the bundled set.
+
+---
+
+## Quick Start
+
+```bash
+# Scan a file or directory
+spectral scan ./target/
+
+# Scan with JSON output
+spectral scan ./target/ --json > findings.json
+
+# Filter by category
+spectral scan ./logs/ --category infrastructure
+spectral scan ./repo/ --category code
+spectral scan ./artifacts/ --category agentic
+
+# List all loaded signatures
+spectral list
+
+# List signatures by category
+spectral list --category agentic
+```
+
+---
+
+## Usage
+
+```
+spectral scan <target> [OPTIONS]
+spectral list [OPTIONS]
+
+Options:
+  --sigs <dir>        Custom signature directory (overrides bundled + ~/.spectral/signatures/)
+  --json              Output JSON to stdout
+  -q, --quiet         Suppress progress output
+  -c, --category      Filter by category prefix: code | agentic | infrastructure | content
+  -h, --help          Show this help
+```
+
+---
+
+## Signature Format
+
+Signatures are YAML. One signature per document block, multiple per file separated by `---`.
+
+```yaml
+id: CLU-001
+name: claude_code_coauthor_header
+version: "1.0"
+category: code/commit
+model_family: Anthropic/Claude
+confidence: high
+description: Claude Code Co-Authored-By attribution left in source files or commit output
+technique: AI-assisted code development
+match_all: false
+indicators:
+  - type: regex
+    pattern: 'Co-Authored-By: Claude'
+  - type: regex
+    pattern: 'noreply@anthropic\.com'
+tags: [claude, code-generation, commit, attribution]
+```
+
+**Indicator types:**
+
+| Type | Matches against |
+|------|----------------|
+| `regex` | File content (UTF-8 text files only) |
+| `string` | File content — exact substring match |
+| `file_path` | Filesystem path — supports `*` wildcard |
+
+**match_all:** if `true`, all indicators must match. Default `false` — any single indicator triggers the finding.
+
+**Confidence levels:** `high`, `medium`, `low`
+
+**Category structure:** `code/commit`, `code/comment`, `code/config`, `agentic/filesystem`, `agentic/logs`, `agentic/config`, `infrastructure/headers`, `content/text`, `content/email`, `content/image`, `content/provenance`
+
+Drop new `.yaml` files into `~/.spectral/signatures/` or submit a PR to the signatures directory.
+
+---
+
+## Known Issues
+
+- Binary file scanning is skipped (UTF-8 decode failure = silent skip); EXIF and binary format scanning is not yet implemented
+- `file_path` indicators match against the full path string; relative vs absolute differences can affect results
+- `match_all: true` applies only within content indicators or path indicators separately, not across both types in the same signature
+
+---
+
+## Getting Help
+
+Open an issue at [github.com/Nicholas-Michael-Kloster/spectral/issues](https://github.com/Nicholas-Michael-Kloster/spectral/issues).
+
+---
+
+## Contributing
+
+The most useful contributions are new signatures from real incidents. The YAML format is documented above. Submit PRs against the `signatures/` directory.
+
+ID format: `<PREFIX>-<NUM>` where prefix reflects model/framework family:
+`CLU` (Claude), `OAI` (OpenAI), `COP` (Copilot), `GEM` (Gemini), `AGT` (agentic), `INF` (infrastructure), `CON` (content)
+
+---
+
+## Credits
+
+- **Nicholas Kloster** ([@Nicholas-Michael-Kloster](https://github.com/Nicholas-Michael-Kloster)) - author
+- **Claude Code** ([claude.ai/code](https://claude.ai/code)) - scanner architecture, signature database, matching engine
+
+---
+
+MIT OR Apache-2.0
