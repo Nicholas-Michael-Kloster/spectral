@@ -129,6 +129,9 @@ const BUNDLED: &[(&str, &str)] = &[
     ("infrastructure/ai_gateways.yaml",          include_str!("../signatures/infrastructure/ai_gateways.yaml")),
     ("content/ai_writing.yaml",                  include_str!("../signatures/content/ai_writing.yaml")),
     ("content/ai_code_markers.yaml",             include_str!("../signatures/content/ai_code_markers.yaml")),
+    ("security/prompt_injection.yaml",           include_str!("../signatures/security/prompt_injection.yaml")),
+    ("security/shadow_ai.yaml",                  include_str!("../signatures/security/shadow_ai.yaml")),
+    ("security/agentic_risk.yaml",               include_str!("../signatures/security/agentic_risk.yaml")),
 ];
 
 fn load_bundled_signatures() -> Vec<Signature> {
@@ -352,7 +355,7 @@ fn confidence_label(c: &str) -> &str {
 #[derive(Parser)]
 #[command(
     name    = "spectral",
-    version = "0.6.0",
+    version = "0.7.0",
     about   = "AI artifact scanner -- detects indicators of AI/LLM activity in files, code, logs, and filesystems"
 )]
 struct Cli {
@@ -595,7 +598,7 @@ struct ValidationIssue {
 }
 
 const VALID_CONFIDENCE: &[&str] = &["high", "medium", "low"];
-const VALID_PREFIXES: &[&str] = &["code/", "agentic/", "infrastructure/", "content/"];
+const VALID_PREFIXES: &[&str] = &["code/", "agentic/", "infrastructure/", "content/", "security/"];
 
 fn validate_signatures(sigs: &[Signature], source: &str) -> Vec<ValidationIssue> {
     let mut issues = Vec::new();
