@@ -113,13 +113,17 @@ const BUNDLED: &[(&str, &str)] = &[
     ("agentic/llamaindex_semantic_kernel.yaml",  include_str!("../signatures/agentic/llamaindex_semantic_kernel.yaml")),
     ("agentic/opendevin_haystack.yaml",          include_str!("../signatures/agentic/opendevin_haystack.yaml")),
     ("agentic/agent_frameworks_v2.yaml",         include_str!("../signatures/agentic/agent_frameworks_v2.yaml")),
+    ("agentic/finetuning_mlops.yaml",            include_str!("../signatures/agentic/finetuning_mlops.yaml")),
     ("infrastructure/api_headers.yaml",          include_str!("../signatures/infrastructure/api_headers.yaml")),
     ("infrastructure/google_gemini.yaml",        include_str!("../signatures/infrastructure/google_gemini.yaml")),
     ("infrastructure/azure_openai.yaml",         include_str!("../signatures/infrastructure/azure_openai.yaml")),
     ("infrastructure/bedrock_mistral.yaml",      include_str!("../signatures/infrastructure/bedrock_mistral.yaml")),
     ("infrastructure/inference_providers.yaml",  include_str!("../signatures/infrastructure/inference_providers.yaml")),
     ("infrastructure/model_servers.yaml",        include_str!("../signatures/infrastructure/model_servers.yaml")),
+    ("infrastructure/cloud_ai_providers.yaml",   include_str!("../signatures/infrastructure/cloud_ai_providers.yaml")),
+    ("infrastructure/vector_embedding_clients.yaml", include_str!("../signatures/infrastructure/vector_embedding_clients.yaml")),
     ("content/ai_writing.yaml",                  include_str!("../signatures/content/ai_writing.yaml")),
+    ("content/ai_code_markers.yaml",             include_str!("../signatures/content/ai_code_markers.yaml")),
 ];
 
 fn load_bundled_signatures() -> Vec<Signature> {
@@ -300,7 +304,7 @@ fn scan_entry(path: &Path, sigs: &[Signature]) -> Vec<Finding> {
 #[derive(Parser)]
 #[command(
     name    = "spectral",
-    version = "0.4.0",
+    version = "0.5.0",
     about   = "AI artifact scanner — detects indicators of AI/LLM activity in files, code, logs, and filesystems"
 )]
 struct Cli {

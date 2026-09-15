@@ -94,7 +94,7 @@ version: "1.0"
 category: code/config
 model_family: Zed/AI
 confidence: high
-description: Zed editor AI configuration artifacts — inline AI assistant and model settings
+description: Zed editor AI configuration artifacts - inline AI assistant and model settings
 technique: AI-assisted code development
 match_all: false
 indicators:

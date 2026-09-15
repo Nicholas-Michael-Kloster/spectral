@@ -80,7 +80,7 @@ version: "1.0"
 category: infrastructure/headers
 model_family: LiteLLM/Generic
 confidence: high
-description: LiteLLM proxy server configuration and header patterns — routes requests across model providers
+description: LiteLLM proxy server configuration and header patterns - routes requests across model providers
 technique: AI API routing
 match_all: false
 indicators:

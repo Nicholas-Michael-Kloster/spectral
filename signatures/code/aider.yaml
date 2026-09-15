@@ -22,7 +22,7 @@ version: "1.0"
 category: code/commit
 model_family: Aider/Generic
 confidence: high
-description: Aider version string in commit body — written by aider before commit
+description: Aider version string in commit body - written by aider before commit
 technique: AI-assisted code development
 match_all: false
 indicators:

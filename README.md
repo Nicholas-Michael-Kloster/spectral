@@ -33,8 +33,8 @@ Spectral scans files, directories, code repositories, log files, and filesystems
 Applies regex, string, and path-pattern indicators against any target. Text files, source code, log files, configuration, and filesystem paths all scanned in a single pass.
 </td>
 <td width="33%" valign="top">
-<strong>106 Signatures, 4 Categories</strong><br><br>
-Code attribution, agentic framework artifacts, API infrastructure headers, and AI-generated content metadata. Covers Claude, GPT, Copilot, Copilot Workspace, Cursor, Windsurf, Aider, Continue.dev, Tabnine, Amazon Q, Gemini Code Assist, JetBrains AI, Sourcegraph Cody, Zed AI, Devin, AutoGPT, LangChain, CrewAI, LlamaIndex, Semantic Kernel, Pydantic AI, smolagents, OpenHands, SWE-agent, SuperAGI, Haystack, MetaGPT, Flowise, Dify, n8n, MCP, vLLM, TGI, LiteLLM, LM Studio, LocalAI, Ollama, HuggingFace, Google Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, Mistral, Groq, Cohere, Together AI, DeepSeek, xAI/Grok, Fireworks, Perplexity, OpenRouter, and more.
+<strong>137 Signatures, 4 Categories</strong><br><br>
+Code attribution, agentic framework artifacts, API infrastructure headers, AI-generated content markers, fine-tuning artifacts, and MLOps tooling. Covers Claude, GPT, Copilot, Copilot Workspace, Cursor, Windsurf, Aider, Continue.dev, Tabnine, Amazon Q, Gemini Code Assist, JetBrains AI, Sourcegraph Cody, Zed AI, Devin, AutoGPT, LangChain, CrewAI, LlamaIndex, Semantic Kernel, Pydantic AI, smolagents, OpenHands, SWE-agent, SuperAGI, Haystack, MetaGPT, Flowise, Dify, n8n, MCP, LoRA/PEFT, Axolotl, Unsloth, TRL, LangSmith, W&B, Promptfoo, vLLM, TGI, LiteLLM, LM Studio, LocalAI, Ollama, HuggingFace, Google Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, SageMaker, Cloudflare AI, Mistral, Groq, Cohere, AI21, Cerebras, Together AI, DeepSeek, xAI/Grok, Fireworks, Perplexity, GitHub Models, Voyage AI, Jina AI, Pinecone, Weaviate, Qdrant, Chroma, OpenRouter, and more.
 </td>
 <td width="33%" valign="top">
 <strong>Structured JSON Output</strong><br><br>
@@ -45,7 +45,7 @@ Every finding includes signature ID, model family, category, technique, matched 
 
 - **Model attribution** — findings map to specific model families, not generic "AI detected"
 - **Filesystem artifact detection** — agentic framework deployments leave files; spectral finds them
-- **API infrastructure signatures** — Anthropic, OpenAI, Google Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, Mistral, Groq, Cohere, DeepSeek, xAI, Together AI, Fireworks, Perplexity, Ollama, vLLM, TGI, LiteLLM, LM Studio, LocalAI, HuggingFace, and OpenRouter headers in HTTP logs
+- **API infrastructure signatures** — Anthropic, OpenAI, Google Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, Mistral, Groq, Cohere, AI21, Cerebras, DeepSeek, xAI, Together AI, Fireworks, Perplexity, Cloudflare AI, SageMaker, GitHub Models, Voyage AI, Jina AI, Pinecone, Weaviate, Qdrant, Chroma, Ollama, vLLM, TGI, LiteLLM, LM Studio, LocalAI, HuggingFace, and OpenRouter headers in HTTP logs
 - **Content metadata** — C2PA provenance, Stable Diffusion EXIF, Midjourney filename patterns
 - **Community-maintained** — YAML signature format designed for contributions; `~/.spectral/signatures/` overlays the bundled set
 - **Bundled signatures** — binary ships with the full signature database embedded; works offline, no setup
@@ -92,7 +92,10 @@ Autonomous AI agents leave filesystem artifacts. Nobody else is scanning for the
 - Claude Code, Aider, Cursor, Devin, SWE-agent session files
 - AutoGPT, OpenHands, SuperAGI, MetaGPT workspace artifacts
 - LangChain, LlamaIndex, CrewAI, Haystack, n8n, Dify, Flowise artifacts
-- Pydantic AI, smolagents, Semantic Kernel framework deployments
+- Pydantic AI, smolagents, Semantic Kernel, n8n AI node framework deployments
+- Fine-tuning artifacts: LoRA/PEFT adapters, Axolotl, Unsloth, TRL, HuggingFace model cache
+- MLOps: LangSmith tracing, Weights and Biases runs, Promptfoo eval configs
+- AI code markers: attribution headers, response remnants, hardcoded API keys, scaffold placeholders
 - MCP tool server configurations
 
 </td>

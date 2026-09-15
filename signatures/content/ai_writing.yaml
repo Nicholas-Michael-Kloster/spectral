@@ -42,7 +42,7 @@ version: "1.0"
 category: content/text
 model_family: Generic/LLM
 confidence: low
-description: Structural patterns consistent with LLM responses — numbered lists with excessive headers, disclaimer footers
+description: Structural patterns consistent with LLM responses - numbered lists with excessive headers, disclaimer footers
 technique: AI-generated content
 match_all: false
 indicators:

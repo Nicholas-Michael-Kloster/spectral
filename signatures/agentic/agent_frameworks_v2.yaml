@@ -132,7 +132,7 @@ version: "1.0"
 category: agentic/logs
 model_family: SWE-agent/Princeton
 confidence: medium
-description: SWE-agent trajectory JSON content — action/observation pair format
+description: SWE-agent trajectory JSON content - action/observation pair format
 technique: Autonomous agent activity
 match_all: false
 indicators:
