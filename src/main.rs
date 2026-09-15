@@ -106,13 +106,16 @@ const BUNDLED: &[(&str, &str)] = &[
     ("code/openai_codex.yaml",                   include_str!("../signatures/code/openai_codex.yaml")),
     ("code/cursor_windsurf.yaml",                include_str!("../signatures/code/cursor_windsurf.yaml")),
     ("code/aider.yaml",                          include_str!("../signatures/code/aider.yaml")),
+    ("code/ide_tools_extended.yaml",             include_str!("../signatures/code/ide_tools_extended.yaml")),
     ("agentic/claude_agent.yaml",                include_str!("../signatures/agentic/claude_agent.yaml")),
     ("agentic/autogpt_langchain.yaml",           include_str!("../signatures/agentic/autogpt_langchain.yaml")),
     ("agentic/llamaindex_semantic_kernel.yaml",  include_str!("../signatures/agentic/llamaindex_semantic_kernel.yaml")),
+    ("agentic/opendevin_haystack.yaml",          include_str!("../signatures/agentic/opendevin_haystack.yaml")),
     ("infrastructure/api_headers.yaml",          include_str!("../signatures/infrastructure/api_headers.yaml")),
     ("infrastructure/google_gemini.yaml",        include_str!("../signatures/infrastructure/google_gemini.yaml")),
     ("infrastructure/azure_openai.yaml",         include_str!("../signatures/infrastructure/azure_openai.yaml")),
     ("infrastructure/bedrock_mistral.yaml",      include_str!("../signatures/infrastructure/bedrock_mistral.yaml")),
+    ("infrastructure/inference_providers.yaml",  include_str!("../signatures/infrastructure/inference_providers.yaml")),
     ("content/ai_writing.yaml",                  include_str!("../signatures/content/ai_writing.yaml")),
 ];
 
@@ -294,7 +297,7 @@ fn scan_entry(path: &Path, sigs: &[Signature]) -> Vec<Finding> {
 #[derive(Parser)]
 #[command(
     name    = "spectral",
-    version = "0.2.0",
+    version = "0.3.0",
     about   = "AI artifact scanner — detects indicators of AI/LLM activity in files, code, logs, and filesystems"
 )]
 struct Cli {
@@ -407,15 +410,21 @@ struct CommitPattern {
 }
 
 const COMMIT_PATTERNS: &[CommitPattern] = &[
-    CommitPattern { label: "claude-coauthor",     pattern: r"Co-Authored-By:\s*Claude" },
-    CommitPattern { label: "claude-pr-footer",    pattern: r"Generated with \[Claude Code\]" },
-    CommitPattern { label: "claude-noreply",      pattern: r"noreply@anthropic\.com" },
-    CommitPattern { label: "copilot-coauthor",    pattern: r"Co-Authored-By:.*github-actions\[bot\]" },
-    CommitPattern { label: "gpt-coauthor",        pattern: r"Co-Authored-By:.*openai" },
-    CommitPattern { label: "cursor-agent",        pattern: r"(?i)(generated|written|created) (by|with|using) cursor" },
-    CommitPattern { label: "devin-agent",         pattern: r"Devin AI" },
-    CommitPattern { label: "codeium-author",      pattern: r"(?i)codeium" },
-    CommitPattern { label: "ai-pr-marker",        pattern: r"\[AI\]|\[LLM\]|\[GPT\]|\[Claude\]" },
+    CommitPattern { label: "claude-coauthor",       pattern: r"Co-Authored-By:\s*Claude" },
+    CommitPattern { label: "claude-pr-footer",      pattern: r"Generated with \[Claude Code\]" },
+    CommitPattern { label: "claude-noreply",        pattern: r"noreply@anthropic\.com" },
+    CommitPattern { label: "copilot-coauthor",      pattern: r"Co-Authored-By:.*github-actions\[bot\]" },
+    CommitPattern { label: "copilot-workspace",     pattern: r"Copilot Workspace" },
+    CommitPattern { label: "gpt-coauthor",          pattern: r"Co-Authored-By:.*openai" },
+    CommitPattern { label: "cursor-agent",          pattern: r"(?i)(generated|written|created) (by|with|using) cursor" },
+    CommitPattern { label: "devin-agent",           pattern: r"Devin AI|app\.devin\.ai" },
+    CommitPattern { label: "codeium-author",        pattern: r"(?i)codeium" },
+    CommitPattern { label: "aider-coauthor",        pattern: r"(?i)Co-[Aa]uthored-[Bb]y:\s*aider" },
+    CommitPattern { label: "aider-footer",          pattern: r"aider v\d+\.\d+\.\d+" },
+    CommitPattern { label: "amazon-q-coauthor",     pattern: r"(?i)(Co-Authored-By:.*amazon.q|generated (with|by) amazon q|CodeWhisperer)" },
+    CommitPattern { label: "gemini-coauthor",       pattern: r"(?i)(Co-Authored-By:.*gemini|generated (with|by) (gemini|duet.ai))" },
+    CommitPattern { label: "tabnine-coauthor",      pattern: r"(?i)Co-Authored-By:.*tabnine" },
+    CommitPattern { label: "ai-pr-marker",          pattern: r"\[AI\]|\[LLM\]|\[GPT\]|\[Claude\]|\[Copilot\]" },
 ];
 
 fn scan_git_history(repo: &Path, since: Option<&str>, quiet: bool) -> Result<GitScanResult> {

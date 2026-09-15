@@ -33,8 +33,8 @@ Spectral scans files, directories, code repositories, log files, and filesystems
 Applies regex, string, and path-pattern indicators against any target. Text files, source code, log files, configuration, and filesystem paths all scanned in a single pass.
 </td>
 <td width="33%" valign="top">
-<strong>51 Signatures, 4 Categories</strong><br><br>
-Code attribution, agentic framework artifacts, API infrastructure headers, and AI-generated content metadata. Covers Claude, GPT, Copilot, Cursor, Windsurf, Aider, Devin, AutoGPT, LangChain, CrewAI, LlamaIndex, Semantic Kernel, MCP, Ollama, HuggingFace, Google Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, Mistral, OpenRouter, and more.
+<strong>80 Signatures, 4 Categories</strong><br><br>
+Code attribution, agentic framework artifacts, API infrastructure headers, and AI-generated content metadata. Covers Claude, GPT, Copilot, Copilot Workspace, Cursor, Windsurf, Aider, Continue.dev, Tabnine, Amazon Q, Gemini Code Assist, Devin, AutoGPT, LangChain, CrewAI, LlamaIndex, Semantic Kernel, OpenHands, Haystack, MetaGPT, Flowise, Dify, MCP, Ollama, HuggingFace, Google Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, Mistral, Groq, Cohere, Together AI, DeepSeek, xAI/Grok, Fireworks, Perplexity, OpenRouter, and more.
 </td>
 <td width="33%" valign="top">
 <strong>Structured JSON Output</strong><br><br>
