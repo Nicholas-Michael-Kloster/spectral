@@ -33,8 +33,8 @@ Spectral scans files, directories, code repositories, log files, and filesystems
 Applies regex, string, and path-pattern indicators against any target. Text files, source code, log files, configuration, and filesystem paths all scanned in a single pass.
 </td>
 <td width="33%" valign="top">
-<strong>34 Signatures, 4 Categories</strong><br><br>
-Code attribution, agentic framework artifacts, API infrastructure headers, and AI-generated content metadata. Covers Claude, GPT, Copilot, Cursor, Windsurf, Devin, AutoGPT, LangChain, CrewAI, Ollama, HuggingFace, and more.
+<strong>51 Signatures, 4 Categories</strong><br><br>
+Code attribution, agentic framework artifacts, API infrastructure headers, and AI-generated content metadata. Covers Claude, GPT, Copilot, Cursor, Windsurf, Aider, Devin, AutoGPT, LangChain, CrewAI, LlamaIndex, Semantic Kernel, MCP, Ollama, HuggingFace, Google Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, Mistral, OpenRouter, and more.
 </td>
 <td width="33%" valign="top">
 <strong>Structured JSON Output</strong><br><br>
@@ -45,7 +45,7 @@ Every finding includes signature ID, model family, category, technique, matched 
 
 - **Model attribution** — findings map to specific model families, not generic "AI detected"
 - **Filesystem artifact detection** — agentic framework deployments leave files; spectral finds them
-- **API infrastructure signatures** — Anthropic, OpenAI, Ollama, HuggingFace, and OpenRouter headers in HTTP logs
+- **API infrastructure signatures** — Anthropic, OpenAI, Google Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, Mistral, Ollama, HuggingFace, and OpenRouter headers in HTTP logs
 - **Content metadata** — C2PA provenance, Stable Diffusion EXIF, Midjourney filename patterns
 - **Community-maintained** — YAML signature format designed for contributions; `~/.spectral/signatures/` overlays the bundled set
 - **Bundled signatures** — binary ships with the full signature database embedded; works offline, no setup
@@ -91,7 +91,8 @@ Autonomous AI agents leave filesystem artifacts. Nobody else is scanning for the
 
 - Claude Code session files and project configs
 - AutoGPT workspace and memory backends
-- LangChain cache and serialized chains
+- LangChain, LlamaIndex, and CrewAI artifacts
+- Aider chat history and workspace files
 - MCP tool server configurations
 
 </td>

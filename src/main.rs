@@ -101,14 +101,19 @@ fn load_signatures_from_dir(dir: &Path) -> Vec<Signature> {
 
 // Bundled signatures — embedded at compile time so binary works standalone
 const BUNDLED: &[(&str, &str)] = &[
-    ("code/claude_code.yaml",          include_str!("../signatures/code/claude_code.yaml")),
-    ("code/copilot.yaml",              include_str!("../signatures/code/copilot.yaml")),
-    ("code/openai_codex.yaml",         include_str!("../signatures/code/openai_codex.yaml")),
-    ("code/cursor_windsurf.yaml",      include_str!("../signatures/code/cursor_windsurf.yaml")),
-    ("agentic/claude_agent.yaml",      include_str!("../signatures/agentic/claude_agent.yaml")),
-    ("agentic/autogpt_langchain.yaml", include_str!("../signatures/agentic/autogpt_langchain.yaml")),
-    ("infrastructure/api_headers.yaml",include_str!("../signatures/infrastructure/api_headers.yaml")),
-    ("content/ai_writing.yaml",        include_str!("../signatures/content/ai_writing.yaml")),
+    ("code/claude_code.yaml",                    include_str!("../signatures/code/claude_code.yaml")),
+    ("code/copilot.yaml",                        include_str!("../signatures/code/copilot.yaml")),
+    ("code/openai_codex.yaml",                   include_str!("../signatures/code/openai_codex.yaml")),
+    ("code/cursor_windsurf.yaml",                include_str!("../signatures/code/cursor_windsurf.yaml")),
+    ("code/aider.yaml",                          include_str!("../signatures/code/aider.yaml")),
+    ("agentic/claude_agent.yaml",                include_str!("../signatures/agentic/claude_agent.yaml")),
+    ("agentic/autogpt_langchain.yaml",           include_str!("../signatures/agentic/autogpt_langchain.yaml")),
+    ("agentic/llamaindex_semantic_kernel.yaml",  include_str!("../signatures/agentic/llamaindex_semantic_kernel.yaml")),
+    ("infrastructure/api_headers.yaml",          include_str!("../signatures/infrastructure/api_headers.yaml")),
+    ("infrastructure/google_gemini.yaml",        include_str!("../signatures/infrastructure/google_gemini.yaml")),
+    ("infrastructure/azure_openai.yaml",         include_str!("../signatures/infrastructure/azure_openai.yaml")),
+    ("infrastructure/bedrock_mistral.yaml",      include_str!("../signatures/infrastructure/bedrock_mistral.yaml")),
+    ("content/ai_writing.yaml",                  include_str!("../signatures/content/ai_writing.yaml")),
 ];
 
 fn load_bundled_signatures() -> Vec<Signature> {
@@ -289,7 +294,7 @@ fn scan_entry(path: &Path, sigs: &[Signature]) -> Vec<Finding> {
 #[derive(Parser)]
 #[command(
     name    = "spectral",
-    version = "0.1.0",
+    version = "0.2.0",
     about   = "AI artifact scanner — detects indicators of AI/LLM activity in files, code, logs, and filesystems"
 )]
 struct Cli {
@@ -423,11 +428,17 @@ fn scan_git_history(repo: &Path, since: Option<&str>, quiet: bool) -> Result<Git
         .filter_map(|p| Regex::new(p.pattern).ok().map(|r| (r, p.label)))
         .collect();
 
-    // git log: hash | ISO date | author email | subject
+    // Single git log call: header line + full body per commit, delimited by a sentinel.
+    // Format: first line = "SPEC|<hash>|<date>|<email>|<subject>", then full body, then sentinel.
+    // This avoids O(N) git-show subprocess spawns.
+    const SENTINEL: &str = "---SPECTRAL-SEP---";
+    let fmt = format!("SPEC|%H|%ai|%ae|%s%n%B{}", SENTINEL);
+
+    let fmt_arg = format!("--format={}", fmt);
     let mut args = vec![
         "-C", &repo_str,
         "log", "--all",
-        "--format=%H|%ai|%ae|%s",
+        &fmt_arg,
     ];
     let since_str;
     if let Some(s) = since {
@@ -443,45 +454,62 @@ fn scan_git_history(repo: &Path, since: Option<&str>, quiet: bool) -> Result<Git
         anyhow::bail!("git log failed: {}", String::from_utf8_lossy(&log_out.stderr));
     }
 
-    let log = String::from_utf8_lossy(&log_out.stdout);
-    let commits: Vec<(&str, &str, &str, &str)> = log.lines()
-        .filter_map(|line| {
-            let mut parts = line.splitn(4, '|');
-            let h = parts.next()?;
-            let d = parts.next()?;
-            let a = parts.next()?;
-            let s = parts.next().unwrap_or("");
-            Some((h, d, a, s))
-        })
-        .collect();
+    let raw = String::from_utf8_lossy(&log_out.stdout);
 
-    let total = commits.len();
+    // Split on sentinel lines to get one block per commit
+    struct CommitRecord {
+        hash: String,
+        date: String,
+        author: String,
+        subject: String,
+        body: String,
+    }
+
+    let mut records: Vec<CommitRecord> = Vec::new();
+    for block in raw.split(SENTINEL) {
+        let block = block.trim();
+        if block.is_empty() { continue; }
+        let mut lines = block.lines();
+        let header = match lines.next() {
+            Some(h) if h.starts_with("SPEC|") => h,
+            _ => continue,
+        };
+        let mut parts = header.splitn(5, '|');
+        parts.next(); // "SPEC"
+        let hash    = parts.next().unwrap_or("").to_string();
+        let date    = parts.next().unwrap_or("").to_string();
+        let author  = parts.next().unwrap_or("").to_string();
+        let subject = parts.next().unwrap_or("").to_string();
+        // Remaining lines are the full body (subject repeated + blank + footers)
+        let body: String = lines.collect::<Vec<_>>().join("\n");
+
+        if hash.is_empty() { continue; }
+        records.push(CommitRecord { hash, date, author, subject, body });
+    }
+
+    let total = records.len();
     if !quiet {
         eprintln!("spectral: scanning {} commits in {}", total, repo_str);
     }
 
     let mut hits: Vec<CommitHit> = Vec::new();
 
-    for (hash, date, author, subject) in &commits {
-        // Fetch full commit body to catch multi-line footers
-        let body_out = Command::new("git")
-            .args(&["-C", &repo_str, "show", hash, "--format=%B", "--no-patch"])
-            .output()?;
-        let body = String::from_utf8_lossy(&body_out.stdout);
-
+    for rec in &records {
+        // Match against both the header subject and the full body
+        let full_text = format!("{}\n{}", rec.subject, rec.body);
         let mut matched: Vec<String> = Vec::new();
         for (re, label) in &compiled {
-            if re.is_match(&body) {
+            if re.is_match(&full_text) {
                 matched.push(label.to_string());
             }
         }
 
         if !matched.is_empty() {
             hits.push(CommitHit {
-                hash: hash.to_string(),
-                date: date[..10].to_string(),
-                author: author.to_string(),
-                subject: subject.to_string(),
+                hash: rec.hash.clone(),
+                date: rec.date.get(..10).unwrap_or(&rec.date).to_string(),
+                author: rec.author.clone(),
+                subject: rec.subject.clone(),
                 matched,
             });
         }
