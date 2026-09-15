@@ -107,15 +107,18 @@ const BUNDLED: &[(&str, &str)] = &[
     ("code/cursor_windsurf.yaml",                include_str!("../signatures/code/cursor_windsurf.yaml")),
     ("code/aider.yaml",                          include_str!("../signatures/code/aider.yaml")),
     ("code/ide_tools_extended.yaml",             include_str!("../signatures/code/ide_tools_extended.yaml")),
+    ("code/ide_tools_v2.yaml",                   include_str!("../signatures/code/ide_tools_v2.yaml")),
     ("agentic/claude_agent.yaml",                include_str!("../signatures/agentic/claude_agent.yaml")),
     ("agentic/autogpt_langchain.yaml",           include_str!("../signatures/agentic/autogpt_langchain.yaml")),
     ("agentic/llamaindex_semantic_kernel.yaml",  include_str!("../signatures/agentic/llamaindex_semantic_kernel.yaml")),
     ("agentic/opendevin_haystack.yaml",          include_str!("../signatures/agentic/opendevin_haystack.yaml")),
+    ("agentic/agent_frameworks_v2.yaml",         include_str!("../signatures/agentic/agent_frameworks_v2.yaml")),
     ("infrastructure/api_headers.yaml",          include_str!("../signatures/infrastructure/api_headers.yaml")),
     ("infrastructure/google_gemini.yaml",        include_str!("../signatures/infrastructure/google_gemini.yaml")),
     ("infrastructure/azure_openai.yaml",         include_str!("../signatures/infrastructure/azure_openai.yaml")),
     ("infrastructure/bedrock_mistral.yaml",      include_str!("../signatures/infrastructure/bedrock_mistral.yaml")),
     ("infrastructure/inference_providers.yaml",  include_str!("../signatures/infrastructure/inference_providers.yaml")),
+    ("infrastructure/model_servers.yaml",        include_str!("../signatures/infrastructure/model_servers.yaml")),
     ("content/ai_writing.yaml",                  include_str!("../signatures/content/ai_writing.yaml")),
 ];
 
@@ -297,7 +300,7 @@ fn scan_entry(path: &Path, sigs: &[Signature]) -> Vec<Finding> {
 #[derive(Parser)]
 #[command(
     name    = "spectral",
-    version = "0.3.0",
+    version = "0.4.0",
     about   = "AI artifact scanner — detects indicators of AI/LLM activity in files, code, logs, and filesystems"
 )]
 struct Cli {
@@ -424,6 +427,9 @@ const COMMIT_PATTERNS: &[CommitPattern] = &[
     CommitPattern { label: "amazon-q-coauthor",     pattern: r"(?i)(Co-Authored-By:.*amazon.q|generated (with|by) amazon q|CodeWhisperer)" },
     CommitPattern { label: "gemini-coauthor",       pattern: r"(?i)(Co-Authored-By:.*gemini|generated (with|by) (gemini|duet.ai))" },
     CommitPattern { label: "tabnine-coauthor",      pattern: r"(?i)Co-Authored-By:.*tabnine" },
+    CommitPattern { label: "cody-coauthor",         pattern: r"(?i)(Co-Authored-By:.*cody|generated (with|by) (sourcegraph |cody))" },
+    CommitPattern { label: "jetbrains-ai",          pattern: r"(?i)JetBrains AI" },
+    CommitPattern { label: "swe-agent",             pattern: r"(?i)swe.?agent" },
     CommitPattern { label: "ai-pr-marker",          pattern: r"\[AI\]|\[LLM\]|\[GPT\]|\[Claude\]|\[Copilot\]" },
 ];
 
