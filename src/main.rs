@@ -1,8 +1,10 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand};
+use rayon::prelude::*;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
@@ -57,6 +59,8 @@ struct Finding {
     indicators_matched: Vec<String>,
     file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     context: Option<String>,
 }
 
@@ -84,7 +88,6 @@ fn load_signatures_from_dir(dir: &Path) -> Vec<Signature> {
             Ok(c) => c,
             Err(_) => continue,
         };
-        // YAML files may contain multiple documents separated by ---
         for doc in content.split("\n---\n") {
             let doc = doc.trim();
             if doc.is_empty() {
@@ -99,7 +102,7 @@ fn load_signatures_from_dir(dir: &Path) -> Vec<Signature> {
     sigs
 }
 
-// Bundled signatures — embedded at compile time so binary works standalone
+// Bundled signatures -- embedded at compile time so binary works standalone
 const BUNDLED: &[(&str, &str)] = &[
     ("code/claude_code.yaml",                    include_str!("../signatures/code/claude_code.yaml")),
     ("code/copilot.yaml",                        include_str!("../signatures/code/copilot.yaml")),
@@ -122,8 +125,10 @@ const BUNDLED: &[(&str, &str)] = &[
     ("infrastructure/model_servers.yaml",        include_str!("../signatures/infrastructure/model_servers.yaml")),
     ("infrastructure/cloud_ai_providers.yaml",   include_str!("../signatures/infrastructure/cloud_ai_providers.yaml")),
     ("infrastructure/vector_embedding_clients.yaml", include_str!("../signatures/infrastructure/vector_embedding_clients.yaml")),
+    ("infrastructure/ai_gateways.yaml",          include_str!("../signatures/infrastructure/ai_gateways.yaml")),
     ("content/ai_writing.yaml",                  include_str!("../signatures/content/ai_writing.yaml")),
     ("content/ai_code_markers.yaml",             include_str!("../signatures/content/ai_code_markers.yaml")),
+    ("agentic/serving_mlops.yaml",               include_str!("../signatures/agentic/serving_mlops.yaml")),
 ];
 
 fn load_bundled_signatures() -> Vec<Signature> {
@@ -147,7 +152,6 @@ fn load_signatures(custom_dir: Option<&Path>) -> Vec<Signature> {
     match custom_dir {
         Some(dir) => load_signatures_from_dir(dir),
         None => {
-            // Bundled first, then overlay from ~/.spectral/signatures/ if present
             let mut sigs = load_bundled_signatures();
             if let Some(home) = home_dir() {
                 let user_dir = home.join(".spectral").join("signatures");
@@ -183,7 +187,6 @@ fn indicator_matches_path(indicator: &Indicator, path_str: &str) -> bool {
     if indicator.kind != IndicatorType::FilePath {
         return false;
     }
-    // Simple glob support: split on * and check all parts appear in order
     if indicator.pattern.contains('*') {
         let parts: Vec<&str> = indicator.pattern.split('*').filter(|s| !s.is_empty()).collect();
         let mut remaining = path_str;
@@ -196,6 +199,30 @@ fn indicator_matches_path(indicator: &Indicator, path_str: &str) -> bool {
         true
     } else {
         path_str.contains(&indicator.pattern)
+    }
+}
+
+// Return the 1-indexed line number and trimmed line text for the first match.
+fn find_indicator_line(indicator: &Indicator, content: &str) -> Option<(usize, String)> {
+    match indicator.kind {
+        IndicatorType::Regex => {
+            let re = Regex::new(&indicator.pattern).ok()?;
+            for (idx, line) in content.lines().enumerate() {
+                if re.is_match(line) {
+                    return Some((idx + 1, line.trim().to_string()));
+                }
+            }
+            None
+        }
+        IndicatorType::String => {
+            for (idx, line) in content.lines().enumerate() {
+                if line.contains(&indicator.pattern) {
+                    return Some((idx + 1, line.trim().to_string()));
+                }
+            }
+            None
+        }
+        IndicatorType::FilePath => None,
     }
 }
 
@@ -221,6 +248,13 @@ fn apply_signature_to_content(sig: &Signature, content: &str, file: &str) -> Opt
         return None;
     }
 
+    // Find line number + context from the first matching indicator
+    let (line, context) = content_indicators.iter()
+        .filter(|i| indicator_matches_content(i, content))
+        .find_map(|i| find_indicator_line(i, content))
+        .map(|(ln, ctx)| (Some(ln), Some(ctx)))
+        .unwrap_or((None, None));
+
     Some(Finding {
         id: sig.id.clone(),
         name: sig.name.clone(),
@@ -231,7 +265,8 @@ fn apply_signature_to_content(sig: &Signature, content: &str, file: &str) -> Opt
         technique: sig.technique.clone(),
         indicators_matched: matched,
         file: file.to_string(),
-        context: None,
+        line,
+        context,
     })
 }
 
@@ -263,6 +298,7 @@ fn apply_signature_to_path(sig: &Signature, path_str: &str) -> Option<Finding> {
         technique: sig.technique.clone(),
         indicators_matched: matched,
         file: path_str.to_string(),
+        line: None,
         context: Some("filesystem artifact".to_string()),
     })
 }
@@ -271,7 +307,7 @@ fn scan_entry(path: &Path, sigs: &[Signature]) -> Vec<Finding> {
     let mut findings = Vec::new();
     let path_str = path.to_string_lossy();
 
-    // Path-based signatures (apply to every entry — file or dir)
+    // Path-based signatures (apply to every entry -- file or dir)
     for sig in sigs {
         if let Some(f) = apply_signature_to_path(sig, &path_str) {
             findings.push(f);
@@ -299,13 +335,37 @@ fn scan_entry(path: &Path, sigs: &[Signature]) -> Vec<Finding> {
     findings
 }
 
+fn scan_content_block(content: &str, label: &str, sigs: &[Signature]) -> Vec<Finding> {
+    let content_sigs: Vec<&Signature> = sigs.iter()
+        .filter(|s| s.indicators.iter().any(|i| i.kind != IndicatorType::FilePath))
+        .collect();
+    content_sigs.iter()
+        .filter_map(|sig| apply_signature_to_content(sig, content, label))
+        .collect()
+}
+
+// ─── Confidence helpers ───────────────────────────────────────────────────────
+
+fn confidence_rank(c: &str) -> u8 {
+    match c { "high" => 2, "medium" => 1, _ => 0 }
+}
+
+fn confidence_label(c: &str) -> &str {
+    match c {
+        "high"   => "HIGH  ",
+        "medium" => "MED   ",
+        "low"    => "LOW   ",
+        other    => other,
+    }
+}
+
 // ─── CLI ─────────────────────────────────────────────────────────────────────
 
 #[derive(Parser)]
 #[command(
     name    = "spectral",
-    version = "0.5.0",
-    about   = "AI artifact scanner — detects indicators of AI/LLM activity in files, code, logs, and filesystems"
+    version = "0.6.0",
+    about   = "AI artifact scanner -- detects indicators of AI/LLM activity in files, code, logs, and filesystems"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -336,9 +396,24 @@ enum Command {
         /// Skip .git directories
         #[arg(long, default_value_t = true)]
         skip_git: bool,
-        /// Skip test/fixture directories (tests, fixtures, cassettes, snapshots, testdata, vcr_cassettes)
+        /// Skip test/fixture directories (tests, fixtures, cassettes, snapshots, testdata)
         #[arg(long, default_value_t = false)]
         skip_tests: bool,
+        /// Minimum confidence level to include (high, medium, low)
+        #[arg(long)]
+        min_confidence: Option<String>,
+    },
+    /// Scan environment variables or a .env file for AI keys and config
+    Env {
+        /// .env file to scan (default: reads stdin -- pipe from printenv or cat .env)
+        #[arg(long)]
+        file: Option<PathBuf>,
+        /// Filter by category prefix
+        #[arg(short, long)]
+        category: Option<String>,
+        /// Minimum confidence level to include (high, medium, low)
+        #[arg(long)]
+        min_confidence: Option<String>,
     },
     /// List all loaded signatures
     List {
@@ -366,21 +441,15 @@ enum Command {
 
 // ─── Output helpers ───────────────────────────────────────────────────────────
 
-fn confidence_label(c: &str) -> &str {
-    match c {
-        "high"   => "HIGH  ",
-        "medium" => "MED   ",
-        "low"    => "LOW   ",
-        other    => other,
-    }
-}
-
 fn print_finding(f: &Finding) {
     println!("[{}] {} ({})", confidence_label(&f.confidence), f.name, f.id);
     println!("  model:     {}", f.model_family);
     println!("  category:  {}", f.category);
     println!("  technique: {}", f.technique);
-    println!("  file:      {}", f.file);
+    match f.line {
+        Some(ln) => println!("  file:      {}:{}", f.file, ln),
+        None      => println!("  file:      {}", f.file),
+    }
     println!("  matched:   {}", f.indicators_matched.join(" | "));
     if let Some(ctx) = &f.context {
         println!("  context:   {}", ctx);
@@ -409,8 +478,6 @@ struct GitScanResult {
     hits: Vec<CommitHit>,
 }
 
-// Patterns applied to raw commit message bodies (subject + body)
-// These are deterministic attribution artifacts, not probabilistic
 struct CommitPattern {
     label: &'static str,
     pattern: &'static str,
@@ -442,14 +509,10 @@ fn scan_git_history(repo: &Path, since: Option<&str>, quiet: bool) -> Result<Git
 
     let repo_str = repo.to_string_lossy().to_string();
 
-    // Compile patterns once
     let compiled: Vec<(Regex, &str)> = COMMIT_PATTERNS.iter()
         .filter_map(|p| Regex::new(p.pattern).ok().map(|r| (r, p.label)))
         .collect();
 
-    // Single git log call: header line + full body per commit, delimited by a sentinel.
-    // Format: first line = "SPEC|<hash>|<date>|<email>|<subject>", then full body, then sentinel.
-    // This avoids O(N) git-show subprocess spawns.
     const SENTINEL: &str = "---SPECTRAL-SEP---";
     let fmt = format!("SPEC|%H|%ai|%ae|%s%n%B{}", SENTINEL);
 
@@ -475,7 +538,6 @@ fn scan_git_history(repo: &Path, since: Option<&str>, quiet: bool) -> Result<Git
 
     let raw = String::from_utf8_lossy(&log_out.stdout);
 
-    // Split on sentinel lines to get one block per commit
     struct CommitRecord {
         hash: String,
         date: String,
@@ -499,7 +561,6 @@ fn scan_git_history(repo: &Path, since: Option<&str>, quiet: bool) -> Result<Git
         let date    = parts.next().unwrap_or("").to_string();
         let author  = parts.next().unwrap_or("").to_string();
         let subject = parts.next().unwrap_or("").to_string();
-        // Remaining lines are the full body (subject repeated + blank + footers)
         let body: String = lines.collect::<Vec<_>>().join("\n");
 
         if hash.is_empty() { continue; }
@@ -514,7 +575,6 @@ fn scan_git_history(repo: &Path, since: Option<&str>, quiet: bool) -> Result<Git
     let mut hits: Vec<CommitHit> = Vec::new();
 
     for rec in &records {
-        // Match against both the header subject and the full body
         let full_text = format!("{}\n{}", rec.subject, rec.body);
         let mut matched: Vec<String> = Vec::new();
         for (re, label) in &compiled {
@@ -535,7 +595,6 @@ fn scan_git_history(repo: &Path, since: Option<&str>, quiet: bool) -> Result<Git
     }
 
     let ai_commits = hits.len();
-    // git log is newest-first; reverse for chronological order
     hits.reverse();
     let first_hit = hits.first().cloned();
     let last_hit  = hits.last().cloned();
@@ -567,7 +626,6 @@ fn check_signatures(sigs: &[Signature], source: &str) -> Vec<CheckIssue> {
     let mut seen_ids = std::collections::HashSet::new();
 
     for sig in sigs {
-        // Duplicate IDs
         if !seen_ids.insert(sig.id.clone()) {
             issues.push(CheckIssue {
                 sig_id: sig.id.clone(),
@@ -576,16 +634,14 @@ fn check_signatures(sigs: &[Signature], source: &str) -> Vec<CheckIssue> {
             });
         }
 
-        // Confidence
         if !VALID_CONFIDENCE.contains(&sig.confidence.as_str()) {
             issues.push(CheckIssue {
                 sig_id: sig.id.clone(),
                 severity: "ERROR",
-                message: format!("invalid confidence '{}' — must be high/medium/low", sig.confidence),
+                message: format!("invalid confidence '{}' -- must be high/medium/low", sig.confidence),
             });
         }
 
-        // Category format
         if !VALID_PREFIXES.iter().any(|p| sig.category.starts_with(p)) {
             issues.push(CheckIssue {
                 sig_id: sig.id.clone(),
@@ -594,7 +650,6 @@ fn check_signatures(sigs: &[Signature], source: &str) -> Vec<CheckIssue> {
             });
         }
 
-        // Empty indicators
         if sig.indicators.is_empty() {
             issues.push(CheckIssue {
                 sig_id: sig.id.clone(),
@@ -606,13 +661,12 @@ fn check_signatures(sigs: &[Signature], source: &str) -> Vec<CheckIssue> {
         for ind in &sig.indicators {
             match ind.kind {
                 IndicatorType::String => {
-                    // Short string rule: bare string < 6 chars risks base64 collision
                     if ind.pattern.len() < 6 {
                         issues.push(CheckIssue {
                             sig_id: sig.id.clone(),
                             severity: "WARN",
                             message: format!(
-                                "string indicator '{}' is {} chars — short strings collide with base64. Use regex with word-boundary anchors instead.",
+                                "string indicator '{}' is {} chars -- short strings collide with base64. Use regex with word-boundary anchors instead.",
                                 ind.pattern,
                                 ind.pattern.len()
                             ),
@@ -620,7 +674,6 @@ fn check_signatures(sigs: &[Signature], source: &str) -> Vec<CheckIssue> {
                     }
                 }
                 IndicatorType::Regex => {
-                    // Validate regex compiles
                     if let Err(e) = Regex::new(&ind.pattern) {
                         issues.push(CheckIssue {
                             sig_id: sig.id.clone(),
@@ -645,6 +698,7 @@ fn main() -> Result<()> {
     let sigs = load_signatures(cli.sigs.as_deref());
 
     match cli.command {
+
         Command::Git { repo, since, json } => {
             let repo_path = repo.unwrap_or_else(|| PathBuf::from("."));
             if !repo_path.exists() {
@@ -689,7 +743,6 @@ fn main() -> Result<()> {
             let (check_sigs, source_label) = match target {
                 Some(ref path) => {
                     let sigs = if path.is_file() {
-                        // Single file: parse directly
                         let content = fs::read_to_string(path)?;
                         let mut v = Vec::new();
                         for doc in content.split("\n---\n") {
@@ -712,14 +765,14 @@ fn main() -> Result<()> {
             let issues = check_signatures(&check_sigs, &source_label);
 
             if issues.is_empty() {
-                println!("spectral check: {} signature(s) — OK", check_sigs.len());
+                println!("spectral check: {} signature(s) -- OK", check_sigs.len());
             } else {
                 let errors = issues.iter().filter(|i| i.severity == "ERROR").count();
                 let warns  = issues.iter().filter(|i| i.severity == "WARN").count();
                 for issue in &issues {
-                    println!("[{}] {} — {}", issue.severity, issue.sig_id, issue.message);
+                    println!("[{}] {} -- {}", issue.severity, issue.sig_id, issue.message);
                 }
-                println!("\n{} signature(s) checked — {} error(s), {} warning(s)", check_sigs.len(), errors, warns);
+                println!("\n{} signature(s) checked -- {} error(s), {} warning(s)", check_sigs.len(), errors, warns);
                 if errors > 0 {
                     std::process::exit(1);
                 }
@@ -740,7 +793,61 @@ fn main() -> Result<()> {
             }
         }
 
-        Command::Scan { target, category, skip_git, skip_tests } => {
+        Command::Env { file, category, min_confidence } => {
+            let content = match file {
+                Some(ref path) => {
+                    fs::read_to_string(path)
+                        .map_err(|e| anyhow::anyhow!("cannot read {}: {}", path.display(), e))?
+                }
+                None => {
+                    let mut buf = String::new();
+                    std::io::stdin().read_to_string(&mut buf)
+                        .map_err(|e| anyhow::anyhow!("stdin read failed: {}", e))?;
+                    buf
+                }
+            };
+
+            let label = file.as_ref()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|| "<stdin>".to_string());
+
+            let filtered_sigs: Vec<Signature> = sigs.into_iter()
+                .filter(|s| category.as_ref().map_or(true, |c| s.category.starts_with(c)))
+                .collect();
+
+            let mut findings = scan_content_block(&content, &label, &filtered_sigs);
+
+            let min_rank = min_confidence.as_deref().map(confidence_rank).unwrap_or(0);
+            findings.retain(|f| confidence_rank(&f.confidence) >= min_rank);
+
+            findings.sort_by(|a, b| {
+                confidence_rank(&b.confidence).cmp(&confidence_rank(&a.confidence))
+                    .then(a.id.cmp(&b.id))
+            });
+
+            if cli.json {
+                let result = ScanResult {
+                    target: label,
+                    signatures_loaded: filtered_sigs.len(),
+                    findings_count: findings.len(),
+                    findings,
+                };
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if findings.is_empty() {
+                if !cli.quiet {
+                    println!("spectral: no AI artifacts detected in {}", label);
+                }
+            } else {
+                if !cli.quiet {
+                    println!("spectral: {} finding(s) in {}\n", findings.len(), label);
+                }
+                for f in &findings {
+                    print_finding(f);
+                }
+            }
+        }
+
+        Command::Scan { target, category, skip_git, skip_tests, min_confidence } => {
             if !target.exists() {
                 anyhow::bail!("target not found: {}", target.display());
             }
@@ -756,10 +863,9 @@ fn main() -> Result<()> {
                 "testdata", "test_data",
             ];
 
-            let mut all_findings: Vec<Finding> = Vec::new();
-            let mut seen_ids: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
-
-            let walker = WalkDir::new(&target)
+            // Collect entries sequentially (filter_entry requires sequential walk),
+            // then parallel-scan content per entry via Rayon.
+            let entries: Vec<_> = WalkDir::new(&target)
                 .into_iter()
                 .filter_entry(|e| {
                     if skip_git && e.file_name() == ".git" {
@@ -772,12 +878,21 @@ fn main() -> Result<()> {
                         }
                     }
                     true
-                });
+                })
+                .filter_map(|e| e.ok())
+                .collect();
 
-            for entry in walker.filter_map(|e| e.ok()) {
-                let findings = scan_entry(entry.path(), &filtered_sigs);
-                for f in findings {
-                    // Deduplicate: same signature + same file
+            // Parallel scan: each entry processed independently
+            let raw_findings: Vec<Vec<Finding>> = entries.par_iter()
+                .map(|entry| scan_entry(entry.path(), &filtered_sigs))
+                .collect();
+
+            // Dedup and flatten (serial -- fast relative to scan)
+            let mut all_findings: Vec<Finding> = Vec::new();
+            let mut seen_ids: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+
+            for chunk in raw_findings {
+                for f in chunk {
                     let key = (f.id.clone(), f.file.clone());
                     if seen_ids.insert(key) {
                         all_findings.push(f);
@@ -785,10 +900,13 @@ fn main() -> Result<()> {
                 }
             }
 
+            // Apply min-confidence filter
+            let min_rank = min_confidence.as_deref().map(confidence_rank).unwrap_or(0);
+            all_findings.retain(|f| confidence_rank(&f.confidence) >= min_rank);
+
             // Sort by confidence (high first), then by id
             all_findings.sort_by(|a, b| {
-                let conf_order = |c: &str| match c { "high" => 0, "medium" => 1, _ => 2 };
-                conf_order(&a.confidence).cmp(&conf_order(&b.confidence))
+                confidence_rank(&b.confidence).cmp(&confidence_rank(&a.confidence))
                     .then(a.id.cmp(&b.id))
             });
 
