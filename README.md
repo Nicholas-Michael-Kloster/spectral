@@ -6,7 +6,7 @@
 
 <p>Text classifiers tell you "probably AI." Spectral tells you which model, which framework, and what it left behind.</p>
 
-<p>When you are investigating a compromised host, a suspicious repository, or a proxy log, Spectral gives you attributable evidence: the exact string, regex match, or filesystem artifact that fired, tied to a specific model family or agent framework. Not a probability score — a finding you can put in a report.</p>
+<p>When you are investigating a compromised host, a suspicious repository, or a proxy log, Spectral gives you attributable evidence: the exact string, regex match, or filesystem artifact that fired, tied to a specific model family or agent framework. The output is a finding you can put in a report, not a probability score.</p>
 
 <p>
 <a href="#features--benefits">Features & Benefits</a> &nbsp;|&nbsp;
@@ -35,22 +35,22 @@ Spectral scans files, directories, code repositories, log files, and filesystems
 Applies regex, string, and path-pattern indicators against any target. Text files, source code, log files, configuration, and filesystem paths all scanned in a single pass.
 </td>
 <td width="33%" valign="top">
-<strong>137 Signatures, 4 Categories</strong><br><br>
-Code attribution, agentic framework artifacts, API infrastructure headers, AI-generated content markers, fine-tuning artifacts, and MLOps tooling. Covers Claude, GPT, Copilot, Copilot Workspace, Cursor, Windsurf, Aider, Continue.dev, Tabnine, Amazon Q, Gemini Code Assist, JetBrains AI, Sourcegraph Cody, Zed AI, Devin, AutoGPT, LangChain, CrewAI, LlamaIndex, Semantic Kernel, Pydantic AI, smolagents, OpenHands, SWE-agent, SuperAGI, Haystack, MetaGPT, Flowise, Dify, n8n, MCP, LoRA/PEFT, Axolotl, Unsloth, TRL, LangSmith, W&B, Promptfoo, vLLM, TGI, LiteLLM, LM Studio, LocalAI, Ollama, HuggingFace, Google Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, SageMaker, Cloudflare AI, Mistral, Groq, Cohere, AI21, Cerebras, Together AI, DeepSeek, xAI/Grok, Fireworks, Perplexity, GitHub Models, Voyage AI, Jina AI, Pinecone, Weaviate, Qdrant, Chroma, OpenRouter, and more.
+<strong>160 Signatures, 4 Categories</strong><br><br>
+Code attribution, agentic framework artifacts, API infrastructure headers, AI-generated content markers, fine-tuning artifacts, and MLOps tooling. Covers Claude, GPT, Copilot, Copilot Workspace, Cursor, Windsurf, Aider, Continue.dev, Tabnine, Amazon Q, Gemini Code Assist, JetBrains AI, Sourcegraph Cody, Zed AI, Devin, AutoGPT, LangChain, CrewAI, LlamaIndex, Semantic Kernel, Pydantic AI, smolagents, OpenHands, SWE-agent, SuperAGI, Haystack, MetaGPT, Flowise, Dify, n8n, MCP, LoRA/PEFT, Axolotl, Unsloth, TRL, LangSmith, W&B, Promptfoo, vLLM, TGI, LiteLLM, LM Studio, LocalAI, Ollama, HuggingFace, Google Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, SageMaker, Cloudflare AI, Mistral, Groq, Cohere, AI21, Cerebras, Together AI, DeepSeek, xAI/Grok, Fireworks, Perplexity, GitHub Models, Portkey, Helicone, Braintrust, Langfuse, MLflow, Ray Serve, BentoML, NeMo Guardrails, Comet ML, Neptune.ai, ClearML, ZenML, Voyage AI, Jina AI, Pinecone, Weaviate, Qdrant, Chroma, OpenRouter, and more.
 </td>
 <td width="33%" valign="top">
 <strong>Structured JSON Output</strong><br><br>
-Every finding includes signature ID, model family, category, technique, matched indicators, and file path. Pipe directly into Claude Code or any downstream processor.
+Every finding includes signature ID, model family, category, technique, matched indicators, file path, and line number. Pipe directly into Claude Code or any downstream processor.
 </td>
 </tr>
 </table>
 
-- **Model attribution** — findings map to specific model families, not generic "AI detected"
-- **Filesystem artifact detection** — agentic framework deployments leave files; spectral finds them
-- **API infrastructure signatures** — Anthropic, OpenAI, Google Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, Mistral, Groq, Cohere, AI21, Cerebras, DeepSeek, xAI, Together AI, Fireworks, Perplexity, Cloudflare AI, SageMaker, GitHub Models, Voyage AI, Jina AI, Pinecone, Weaviate, Qdrant, Chroma, Ollama, vLLM, TGI, LiteLLM, LM Studio, LocalAI, HuggingFace, and OpenRouter headers in HTTP logs
-- **Content metadata** — C2PA provenance, Stable Diffusion EXIF, Midjourney filename patterns
-- **Community-maintained** — YAML signature format designed for contributions; `~/.spectral/signatures/` overlays the bundled set
-- **Bundled signatures** — binary ships with the full signature database embedded; works offline, no setup
+- **Model attribution**: findings map to specific model families, not generic "AI detected"
+- **Filesystem artifact detection**: agentic framework deployments leave files; spectral finds them
+- **API infrastructure signatures**: Anthropic, OpenAI, Google Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, Mistral, Groq, Cohere, AI21, Cerebras, DeepSeek, xAI, Together AI, Fireworks, Perplexity, Cloudflare AI, SageMaker, GitHub Models, Portkey, Helicone, Braintrust, Langfuse, Voyage AI, Jina AI, Pinecone, Weaviate, Qdrant, Chroma, Ollama, vLLM, TGI, LiteLLM, LM Studio, LocalAI, HuggingFace, and OpenRouter headers in HTTP logs
+- **Content metadata**: C2PA provenance, Stable Diffusion EXIF, Midjourney filename patterns
+- **Community-maintained**: YAML signature format designed for contributions; `~/.spectral/signatures/` overlays the bundled set
+- **Bundled signatures**: the full signature database is embedded in the binary; works offline, no setup required
 
 ---
 
@@ -96,7 +96,8 @@ Autonomous AI agents leave filesystem artifacts. Nobody else is scanning for the
 - LangChain, LlamaIndex, CrewAI, Haystack, n8n, Dify, Flowise artifacts
 - Pydantic AI, smolagents, Semantic Kernel, n8n AI node framework deployments
 - Fine-tuning artifacts: LoRA/PEFT adapters, Axolotl, Unsloth, TRL, HuggingFace model cache
-- MLOps: LangSmith tracing, Weights and Biases runs, Promptfoo eval configs
+- MLOps: LangSmith tracing, Weights and Biases runs, Promptfoo eval configs, MLflow experiments
+- AI gateway and observability: Portkey, Helicone, Braintrust, Langfuse, Arize Phoenix
 - AI code markers: attribution headers, response remnants, hardcoded API keys, scaffold placeholders
 - MCP tool server configurations
 
@@ -198,7 +199,7 @@ Claude reads the structured output and maps findings to techniques, identifies w
 ```json
 {
   "target": "./suspicious_repo/",
-  "signatures_loaded": 28,
+  "signatures_loaded": 160,
   "findings_count": 4,
   "findings": [
     {
@@ -209,7 +210,9 @@ Claude reads the structured output and maps findings to techniques, identifies w
       "confidence": "high",
       "technique": "AI-assisted code development",
       "indicators_matched": ["Co-Authored-By: Claude Sonnet"],
-      "file": "./suspicious_repo/README.md"
+      "file": "./suspicious_repo/README.md",
+      "line": 42,
+      "context": "Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>"
     },
     {
       "id": "AGT-010",
@@ -238,7 +241,7 @@ cd spectral
 cargo build --release
 ```
 
-Binary lands at `target/release/spectral`. The full signature database is embedded in the binary — no separate install step, no config directory required.
+Binary lands at `target/release/spectral`. The full signature database is embedded in the binary. No separate install step, no config directory required.
 
 To extend with custom signatures, drop YAML files into `~/.spectral/signatures/`. They load automatically alongside the bundled set.
 
@@ -260,10 +263,17 @@ spectral scan ./repo/ --skip-tests
 spectral git ./repo/
 spectral git ./repo/ --since 2025-01-01
 
+# Scan environment variables for AI API keys
+printenv | spectral env
+spectral env --file .env
+
 # Filter by category
 spectral scan ./logs/ --category infrastructure
 spectral scan ./repo/ --category code
 spectral scan ./artifacts/ --category agentic
+
+# Filter by confidence level
+spectral scan ./repo/ --min-confidence high
 
 # List all loaded signatures
 spectral list
@@ -278,17 +288,24 @@ spectral list --category agentic
 
 ```
 spectral scan <target> [OPTIONS]
+spectral env  [OPTIONS]
 spectral git  <repo>   [OPTIONS]
 spectral list [OPTIONS]
 spectral check [<file.yaml> | <dir>]
 
 Options (scan):
-  --skip-tests        Skip test/fixture directories (tests, fixtures, cassettes, snapshots, testdata)
-  --sigs <dir>        Custom signature directory (overrides bundled + ~/.spectral/signatures/)
-  --json              Output JSON to stdout
-  -q, --quiet         Suppress progress output
-  -c, --category      Filter by category prefix: code | agentic | infrastructure | content
-  -h, --help          Show this help
+  --skip-tests           Skip test/fixture directories (tests, fixtures, cassettes, snapshots, testdata)
+  --min-confidence       Minimum confidence to report: high | medium | low
+  --sigs <dir>           Custom signature directory (overrides bundled + ~/.spectral/signatures/)
+  --json                 Output JSON to stdout
+  -q, --quiet            Suppress progress output
+  -c, --category         Filter by category prefix: code | agentic | infrastructure | content
+  -h, --help             Show this help
+
+Options (env):
+  --file <path>          Scan a .env file (default: reads stdin)
+  --min-confidence       Minimum confidence to report: high | medium | low
+  -c, --category         Filter by category prefix
 ```
 
 `spectral check` validates signature files before use: catches invalid confidence levels, unknown category prefixes, invalid regex, duplicate IDs, and short string indicators that risk base64 collision. Exits 1 if errors are found. Run it in CI before merging new signatures.
@@ -324,10 +341,10 @@ tags: [claude, code-generation, commit, attribution]
 | Type | Matches against |
 |------|----------------|
 | `regex` | File content (UTF-8 text files only) |
-| `string` | File content — exact substring match |
-| `file_path` | Filesystem path — supports `*` wildcard |
+| `string` | File content, exact substring match |
+| `file_path` | Filesystem path, supports `*` wildcard |
 
-**match_all:** if `true`, all indicators must match. Default `false` — any single indicator triggers the finding.
+**match_all:** if `true`, all indicators must match. If `false` (default), any single indicator triggers the finding.
 
 **Confidence levels:** `high`, `medium`, `low`
 
@@ -367,7 +384,7 @@ Open an issue at [github.com/Nicholas-Michael-Kloster/spectral/issues](https://g
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for signature writing rules, validation guidance, and the reference corpus for false-positive testing.
 
-The most useful contributions are new signatures from real incidents. Run `spectral check` on your file before submitting -- it enforces the rules that prevent false positives (short string anchoring, valid confidence levels, regex syntax).
+The most useful contributions are new signatures from real incidents. Run `spectral check` on your file before submitting; it enforces the rules that prevent false positives (short string anchoring, valid confidence levels, regex syntax).
 
 ---
 
