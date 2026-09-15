@@ -35,7 +35,7 @@ Spectral scans files, directories, code repositories, log files, and filesystems
 Applies regex, string, and path-pattern indicators against any target. Text files, source code, log files, configuration, and filesystem paths all scanned in a single pass.
 </td>
 <td width="33%" valign="top">
-<strong>160 Signatures, 4 Categories</strong><br><br>
+<strong>188 Signatures, 5 Categories</strong><br><br>
 Code attribution, agentic framework artifacts, API infrastructure headers, AI-generated content markers, fine-tuning artifacts, and MLOps tooling. Covers Claude, GPT, Copilot, Copilot Workspace, Cursor, Windsurf, Aider, Continue.dev, Tabnine, Amazon Q, Gemini Code Assist, JetBrains AI, Sourcegraph Cody, Zed AI, Devin, AutoGPT, LangChain, CrewAI, LlamaIndex, Semantic Kernel, Pydantic AI, smolagents, OpenHands, SWE-agent, SuperAGI, Haystack, MetaGPT, Flowise, Dify, n8n, MCP, LoRA/PEFT, Axolotl, Unsloth, TRL, LangSmith, W&B, Promptfoo, vLLM, TGI, LiteLLM, LM Studio, LocalAI, Ollama, HuggingFace, Google Gemini, Vertex AI, Azure OpenAI, Amazon Bedrock, SageMaker, Cloudflare AI, Mistral, Groq, Cohere, AI21, Cerebras, Together AI, DeepSeek, xAI/Grok, Fireworks, Perplexity, GitHub Models, Portkey, Helicone, Braintrust, Langfuse, MLflow, Ray Serve, BentoML, NeMo Guardrails, Comet ML, Neptune.ai, ClearML, ZenML, Voyage AI, Jina AI, Pinecone, Weaviate, Qdrant, Chroma, OpenRouter, and more.
 </td>
 <td width="33%" valign="top">
@@ -299,7 +299,7 @@ Options (scan):
   --sigs <dir>           Custom signature directory (overrides bundled + ~/.spectral/signatures/)
   --json                 Output JSON to stdout
   -q, --quiet            Suppress progress output
-  -c, --category         Filter by category prefix: code | agentic | infrastructure | content
+  -c, --category         Filter by category prefix: code | agentic | infrastructure | content | security
   -h, --help             Show this help
 
 Options (env):
@@ -348,7 +348,7 @@ tags: [claude, code-generation, commit, attribution]
 
 **Confidence levels:** `high`, `medium`, `low`
 
-**Category structure:** `code/commit`, `code/comment`, `code/config`, `agentic/filesystem`, `agentic/logs`, `agentic/config`, `infrastructure/headers`, `content/text`, `content/email`, `content/image`, `content/provenance`
+**Category structure:** `code/commit`, `code/comment`, `code/config`, `agentic/filesystem`, `agentic/logs`, `agentic/config`, `infrastructure/headers`, `content/text`, `content/email`, `content/image`, `content/provenance`, `security/prompt-injection`, `security/shadow-ai`, `security/agentic-risk`, `security/canary-token`, `security/attacker-staging`
 
 Drop new `.yaml` files into `~/.spectral/signatures/` or submit a PR to the signatures directory.
 
