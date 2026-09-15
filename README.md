@@ -12,6 +12,7 @@
 <a href="#features--benefits">Features & Benefits</a> &nbsp;|&nbsp;
 <a href="#the-spectral-difference">What Makes It Different</a> &nbsp;|&nbsp;
 <a href="#use-cases">Use Cases</a> &nbsp;|&nbsp;
+<a href="#enterprise">Enterprise</a> &nbsp;|&nbsp;
 <a href="#claude-code-integration">Claude Code</a> &nbsp;|&nbsp;
 <a href="#installation">Installation</a>
 </p>
@@ -132,30 +133,30 @@ Runs on Linux and Windows. Scans files, directories, disk images, git repos, log
 <br>
 <strong>INCIDENT RESPONSE</strong>
 <br><br>
-Determine whether an attacker used AI tools to develop malware, generate phishing content, or run autonomous agent attacks. Extract model attribution from artifacts found on compromised hosts.
+Determine whether an attacker used AI tools to develop malware, generate phishing content, or run autonomous agent attacks. Extract model attribution from artifacts found on compromised hosts. The security signatures surface attacker staging IOCs, process injection patterns, and privilege escalation recon artifacts that appear when AI infrastructure hosts are compromised.
 <br><br>
 </td>
 <td width="33%" align="center" valign="top">
 <br>
 <strong>FORENSIC ANALYSIS</strong>
 <br><br>
-Identify AI-generated or AI-modified artifacts in disk images and file collections. Detect agentic framework deployments left behind after an intrusion.
+Identify AI-generated or AI-modified artifacts in disk images and file collections. Detect agentic framework deployments left behind after an intrusion. Find canary token triggers that indicate unauthorized access to AI training data or model stores.
 <br><br>
 </td>
 <td width="33%" align="center" valign="top">
 <br>
 <strong>THREAT INTEL</strong>
 <br><br>
-Enrich malware samples and phishing artifacts with AI attribution data. Track which AI tools and frameworks specific threat actors are using across campaigns.
+Enrich malware samples and phishing artifacts with AI attribution data. Track which AI tools and frameworks specific threat actors are using across campaigns. Build a picture of how adversaries are integrating AI into their toolchains.
 <br><br>
 </td>
 </tr>
 <tr>
 <td width="33%" align="center" valign="top">
 <br>
-<strong>COMPLIANCE & SHADOW AI</strong>
+<strong>SHADOW AI DETECTION</strong>
 <br><br>
-Detect unauthorized AI tool usage in enterprise environments. Find API calls to external AI services in proxy logs and identify employees sending data to personal AI accounts.
+Scan proxy logs for API calls to external AI services. Identify which services are being used, from which hosts, and whether the traffic is going to sanctioned providers or personal accounts. Gives you evidence for enforcement, not just a policy document.
 <br><br>
 </td>
 <td width="33%" align="center" valign="top">
@@ -169,11 +170,72 @@ Identify AI-generated images, documents, and media through metadata signatures. 
 <br>
 <strong>RED TEAM OPSEC</strong>
 <br><br>
-Verify that AI-generated artifacts used in an engagement are clean before deployment. Catch attribution artifacts before the blue team does.
+Verify that AI-generated artifacts used in an engagement are clean before deployment. Catch attribution artifacts before the blue team does. Scan your own tooling and payloads the same way a defender would.
 <br><br>
 </td>
 </tr>
 </table>
+
+---
+
+## Enterprise
+
+<img src="assets/accent.svg">
+
+Enterprise teams have four AI governance problems that spectral addresses directly.
+
+**Shadow AI governance**
+
+Legal and compliance need to know whether employees are sending corporate data to external AI services. Spectral scans proxy logs and finds the API calls: which service, which endpoint, which host originated the request, and whether it is a sanctioned provider or a personal account. The output is attributable evidence for enforcement. A policy that says "do not use unauthorized AI tools" is unenforceable without detection. Spectral is the detection layer.
+
+```bash
+# Point it at a week of proxy logs
+spectral scan /var/log/squid/access.log --category infrastructure --json | \
+  jq '.findings[] | {file, model_family, technique, context}'
+```
+
+**Software supply chain and vendor code audit**
+
+Before accepting a contractor deliverable, a vendor SDK, or an open source dependency, scan it. Find out whether AI-generated code is present, which model family produced it, and whether any API keys or weak crypto patterns were introduced. Useful for M&A due diligence as well: scan the acquisition target's codebase before signing, not after.
+
+```bash
+# Scan a vendor deliverable, skip test fixtures, output structured findings
+spectral scan ./vendor-deliverable/ --skip-tests --json > vendor-audit.json
+```
+
+**CI gate for AI attribution and key hygiene**
+
+Wire spectral into your pipeline as a merge gate. Fail the build if a PR introduces undisclosed AI attribution headers, hardcoded API keys for external AI services, or broken crypto patterns in code that handles model authentication. The `--min-confidence high` flag keeps noise low enough for automated enforcement.
+
+```bash
+# In CI: fail if high-confidence security findings exist
+spectral scan ./src/ --category security --min-confidence high --json | \
+  jq 'if .findings_count > 0 then error else . end'
+```
+
+**Incident response on AI infrastructure**
+
+Organizations running internal model servers, RAG pipelines, or fine-tuning infrastructure need to know when those hosts are compromised. The security signatures cover what a compromised AI host looks like: attacker staging tools dropped to `/tmp`, privilege escalation recon (linPEAS, SUID enumeration commands in scripts or cron), process injection API sequences in loaded modules, and weak crypto in the service authentication layer. IR teams get attributable findings in structured JSON, ready to attach to a ticket.
+
+```bash
+# Scan a mounted disk image from a potentially compromised model server
+spectral scan /mnt/incident/ --category security --json > ir-findings.json
+```
+
+**Additional enterprise workflows**
+
+- **Employee offboarding** - scan the departing engineer's recent commits for evidence of corporate data routed through personal AI accounts
+- **Regulatory documentation** - produce an auditable record of which AI tools were used in a development project; relevant to EU AI Act transparency requirements and some cyber insurance policy conditions
+- **Git history audit** - find the exact commit where AI tooling first appeared in a codebase, which model family, which framework
+
+```bash
+# When did this codebase first use AI? Who introduced it?
+spectral git ./repo/ --since 2024-01-01
+```
+
+**What spectral does not do**
+
+It does not tell you whether text was written by AI in the probabilistic sense. It finds specific artifacts left by specific tools. If an AI was used but left no traceable artifacts, spectral finds nothing. The value is in the findings that are found: each one is exact, attributable, and defensible in a report or a legal proceeding.
 
 ---
 
@@ -200,7 +262,7 @@ Claude reads the structured output and maps findings to techniques, identifies w
 ```json
 {
   "target": "./suspicious_repo/",
-  "signatures_loaded": 160,
+  "signatures_loaded": 206,
   "findings_count": 4,
   "findings": [
     {
@@ -272,6 +334,7 @@ spectral env --file .env
 spectral scan ./logs/ --category infrastructure
 spectral scan ./repo/ --category code
 spectral scan ./artifacts/ --category agentic
+spectral scan ./host/ --category security
 
 # Filter by confidence level
 spectral scan ./repo/ --min-confidence high
