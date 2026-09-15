@@ -6,6 +6,8 @@
 
 <p>Text classifiers tell you "probably AI." Spectral tells you which model, which framework, and what it left behind.</p>
 
+<p>When you are investigating a compromised host, a suspicious repository, or a proxy log, Spectral gives you attributable evidence: the exact string, regex match, or filesystem artifact that fired, tied to a specific model family or agent framework. Not a probability score — a finding you can put in a report.</p>
+
 <p>
 <a href="#features--benefits">Features & Benefits</a> &nbsp;|&nbsp;
 <a href="#the-spectral-difference">What Makes It Different</a> &nbsp;|&nbsp;
