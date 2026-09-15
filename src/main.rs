@@ -134,6 +134,9 @@ const BUNDLED: &[(&str, &str)] = &[
     ("security/agentic_risk.yaml",               include_str!("../signatures/security/agentic_risk.yaml")),
     ("security/canary_tokens.yaml",              include_str!("../signatures/security/canary_tokens.yaml")),
     ("security/attacker_staging.yaml",           include_str!("../signatures/security/attacker_staging.yaml")),
+    ("security/crypto_weakness.yaml",            include_str!("../signatures/security/crypto_weakness.yaml")),
+    ("security/privilege_escalation.yaml",       include_str!("../signatures/security/privilege_escalation.yaml")),
+    ("security/process_injection.yaml",          include_str!("../signatures/security/process_injection.yaml")),
 ];
 
 fn load_bundled_signatures() -> Vec<Signature> {
