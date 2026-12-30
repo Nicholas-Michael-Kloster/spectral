@@ -3,9 +3,11 @@ name        = "spectral"
 version     = "0.9.0"
 edition     = "2021"
 license     = "MIT OR Apache-2.0"
-authors     = ["Nicholas Kloster"]
-description = "AI artifact scanner — detects indicators of AI/LLM activity in files, code, logs, and filesystems."
+authors     = ["Nicholas Michael Kloster <ablation@nuclide-research.com>"]
+description = "Deterministic AI and LLM artifact scanner for files, code, logs, git histories, and filesystems."
 repository  = "https://github.com/Nicholas-Michael-Kloster/spectral"
+homepage    = "https://www.nuclide-research.com/"
+readme      = "README.md"
 
 [[bin]]
 name = "spectral"

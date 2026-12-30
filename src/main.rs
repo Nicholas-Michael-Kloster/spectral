@@ -360,8 +360,8 @@ fn confidence_label(c: &str) -> &str {
 #[derive(Parser)]
 #[command(
     name    = "spectral",
-    version = "0.7.0",
-    about   = "AI artifact scanner -- detects indicators of AI/LLM activity in files, code, logs, and filesystems"
+    version = env!("CARGO_PKG_VERSION"),
+    about   = "Deterministic AI/LLM artifact scanner for files, code, logs, git histories, and filesystems"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -439,7 +439,7 @@ fn print_finding(f: &Finding) {
     println!();
 }
 
-fn sort_findings(findings: &mut Vec<Finding>) {
+fn sort_findings(findings: &mut [Finding]) {
     findings.sort_by(|a, b| {
         confidence_rank(&b.confidence).cmp(&confidence_rank(&a.confidence))
             .then(a.id.cmp(&b.id))
@@ -630,7 +630,7 @@ fn validate_signatures(sigs: &[Signature], source: &str) -> Vec<ValidationIssue>
             issues.push(ValidationIssue {
                 sig_id: sig.id.clone(),
                 severity: "WARN",
-                message: format!("category '{}' does not start with a known prefix (code|agentic|infrastructure|content)", sig.category),
+                message: format!("category '{}' does not start with a known prefix (code|agentic|infrastructure|content|security)", sig.category),
             });
         }
 
@@ -675,22 +675,32 @@ fn validate_signatures(sigs: &[Signature], source: &str) -> Vec<ValidationIssue>
 
 // ─── Commands ─────────────────────────────────────────────────────────────────
 
-fn cmd_scan(
+struct ScanOptions {
     target: PathBuf,
     category: Option<String>,
     skip_git: bool,
     skip_tests: bool,
     min_confidence: Option<String>,
-    all_sigs: Vec<Signature>,
     json: bool,
     quiet: bool,
-) -> Result<()> {
+}
+
+fn cmd_scan(opts: ScanOptions, all_sigs: Vec<Signature>) -> Result<()> {
+    let ScanOptions {
+        target,
+        category,
+        skip_git,
+        skip_tests,
+        min_confidence,
+        json,
+        quiet,
+    } = opts;
     if !target.exists() {
         anyhow::bail!("target not found: {}", target.display());
     }
 
     let sigs: Vec<Signature> = all_sigs.into_iter()
-        .filter(|s| category.as_ref().map_or(true, |c| s.category.starts_with(c)))
+        .filter(|s| category.as_ref().is_none_or(|c| s.category.starts_with(c)))
         .collect();
 
     const SKIP_TEST_DIRS: &[&str] = &[
@@ -785,7 +795,7 @@ fn cmd_env(
         .unwrap_or_else(|| "<stdin>".to_string());
 
     let sigs: Vec<Signature> = all_sigs.into_iter()
-        .filter(|s| category.as_ref().map_or(true, |c| s.category.starts_with(c)))
+        .filter(|s| category.as_ref().is_none_or(|c| s.category.starts_with(c)))
         .collect();
 
     let mut findings = scan_text(&content, &label, &sigs);
@@ -908,9 +918,9 @@ fn cmd_check(target: Option<PathBuf>, all_sigs: Vec<Signature>) -> Result<()> {
 
 fn cmd_list(category: Option<String>, sigs: Vec<Signature>, quiet: bool) {
     let filtered: Vec<&Signature> = sigs.iter()
-        .filter(|s| category.as_ref().map_or(true, |c| s.category.starts_with(c)))
+        .filter(|s| category.as_ref().is_none_or(|c| s.category.starts_with(c)))
         .collect();
-    println!("{:<12} {:<40} {:<8} {}", "ID", "NAME", "CONF", "MODEL");
+    println!("{:<12} {:<40} {:<8} MODEL", "ID", "NAME", "CONF");
     println!("{}", "-".repeat(80));
     for sig in &filtered {
         println!("{:<12} {:<40} {:<8} {}", sig.id, sig.name, sig.confidence, sig.model_family);
@@ -927,8 +937,18 @@ fn main() -> Result<()> {
     let sigs = load_signatures(cli.sigs.as_deref());
 
     match cli.command {
-        Command::Scan { target, category, skip_git, skip_tests, min_confidence } =>
-            cmd_scan(target, category, skip_git, skip_tests, min_confidence, sigs, cli.json, cli.quiet),
+        Command::Scan { target, category, skip_git, skip_tests, min_confidence } => cmd_scan(
+            ScanOptions {
+                target,
+                category,
+                skip_git,
+                skip_tests,
+                min_confidence,
+                json: cli.json,
+                quiet: cli.quiet,
+            },
+            sigs,
+        ),
 
         Command::Env { file, category, min_confidence } =>
             cmd_env(file, category, min_confidence, sigs, cli.json, cli.quiet),
@@ -943,5 +963,159 @@ fn main() -> Result<()> {
             cmd_list(category, sigs, cli.quiet);
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_sig(id: &str, confidence: &str, match_all: bool, indicators: Vec<Indicator>) -> Signature {
+        Signature {
+            id: id.to_string(),
+            name: format!("sig_{}", id.to_lowercase()),
+            version: "1.0".to_string(),
+            category: "code/commit".to_string(),
+            model_family: "Anthropic/Claude".to_string(),
+            confidence: confidence.to_string(),
+            description: "test signature".to_string(),
+            technique: "test".to_string(),
+            match_all,
+            indicators,
+            tags: vec![],
+        }
+    }
+
+    #[test]
+    fn bundled_signatures_load_and_validate_cleanly() {
+        let sigs = load_bundled_signatures();
+        assert_eq!(sigs.len(), 206);
+        let issues = validate_signatures(&sigs, "bundled");
+        let errors: Vec<_> = issues.iter().filter(|i| i.severity == "ERROR").collect();
+        assert!(errors.is_empty(), "unexpected validation errors: {:?}", errors);
+    }
+
+    #[test]
+    fn content_matching_respects_match_all_and_reports_line() {
+        let any_sig = sample_sig(
+            "TST-001",
+            "high",
+            false,
+            vec![
+                Indicator { kind: IndicatorType::String, pattern: "alpha_marker".to_string() },
+                Indicator { kind: IndicatorType::Regex, pattern: r"beta_\d+".to_string() },
+            ],
+        );
+        let all_sig = sample_sig(
+            "TST-002",
+            "medium",
+            true,
+            vec![
+                Indicator { kind: IndicatorType::String, pattern: "alpha_marker".to_string() },
+                Indicator { kind: IndicatorType::Regex, pattern: r"beta_\d+".to_string() },
+            ],
+        );
+
+        let one = "line1\nalpha_marker here\n";
+        let f_any = apply_signature_to_content(&any_sig, one, "sample.txt").unwrap();
+        assert_eq!(f_any.line, Some(2));
+        assert!(apply_signature_to_content(&all_sig, one, "sample.txt").is_none());
+
+        let both = "alpha_marker\nbeta_42\n";
+        let f_all = apply_signature_to_content(&all_sig, both, "sample.txt").unwrap();
+        assert_eq!(f_all.indicators_matched.len(), 2);
+    }
+
+    #[test]
+    fn path_wildcard_matching_works() {
+        let ind = Indicator {
+            kind: IndicatorType::FilePath,
+            pattern: ".claude/*.json".to_string(),
+        };
+        assert!(indicator_matches_path(&ind, "/repo/.claude/settings.json"));
+        assert!(!indicator_matches_path(&ind, "/repo/settings.toml"));
+    }
+
+    #[test]
+    fn sort_findings_orders_by_confidence_then_id() {
+        let mk = |id: &str, conf: &str| Finding {
+            id: id.to_string(),
+            name: id.to_string(),
+            category: "code/commit".to_string(),
+            model_family: "Test".to_string(),
+            confidence: conf.to_string(),
+            description: String::new(),
+            technique: String::new(),
+            indicators_matched: vec![],
+            file: "a.txt".to_string(),
+            line: None,
+            context: None,
+        };
+        let mut findings = vec![mk("B-1", "low"), mk("A-2", "high"), mk("A-1", "high"), mk("M-1", "medium")];
+        sort_findings(&mut findings);
+        let ids: Vec<&str> = findings.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids, vec!["A-1", "A-2", "M-1", "B-1"]);
+    }
+
+    #[test]
+    fn git_log_parser_and_matcher_detect_attribution() {
+        let raw = "SPEC|abcdef1234567890|2026-09-12 10:00:00 +0000|dev@example.com|Add parser\nBody line\nCo-Authored-By: Claude <noreply@anthropic.com>\n---SPECTRAL-SEP---\nSPEC|1111111122222222|2026-09-11 09:00:00 +0000|dev@example.com|Human commit\nPlain body\n---SPECTRAL-SEP---\n";
+        let commits = parse_git_log(raw);
+        assert_eq!(commits.len(), 2);
+
+        let matchers: Vec<(Regex, &str)> = COMMIT_PATTERNS
+            .iter()
+            .filter_map(|p| Regex::new(p.pattern).ok().map(|re| (re, p.name)))
+            .collect();
+        let hit = match_commit(
+            &commits[0].0,
+            &commits[0].1,
+            &commits[0].2,
+            &commits[0].3,
+            &commits[0].4,
+            &matchers,
+        )
+        .unwrap();
+        assert!(hit.matched.contains(&"claude-coauthor".to_string()));
+        assert!(match_commit(
+            &commits[1].0,
+            &commits[1].1,
+            &commits[1].2,
+            &commits[1].3,
+            &commits[1].4,
+            &matchers,
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn validate_signatures_catches_bad_regex_and_duplicate_id() {
+        let bad = vec![
+            sample_sig("DUP-1", "high", false, vec![Indicator { kind: IndicatorType::Regex, pattern: "[unclosed".to_string() }]),
+            sample_sig("DUP-1", "invalid", false, vec![]),
+        ];
+        let issues = validate_signatures(&bad, "test");
+        assert!(issues.iter().any(|i| i.message.contains("invalid regex")));
+        assert!(issues.iter().any(|i| i.message.contains("duplicate ID")));
+        assert!(issues.iter().any(|i| i.message.contains("invalid confidence")));
+        assert!(issues.iter().any(|i| i.message.contains("no indicators")));
+    }
+
+    #[test]
+    fn scan_path_distinguishes_positive_and_clean_files() {
+        let dir = std::env::temp_dir().join(format!("spectral_unit_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let clean_file = dir.join("clean.rs");
+        let hit_file = dir.join("hit.txt");
+        fs::write(&clean_file, "fn add(a: i32, b: i32) -> i32 { a + b }\n").unwrap();
+        fs::write(&hit_file, "Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>\n").unwrap();
+
+        let sigs = load_bundled_signatures();
+        assert!(scan_path(&clean_file, &sigs).is_empty());
+        let hits = scan_path(&hit_file, &sigs);
+        assert!(hits.iter().any(|f| f.id == "CLU-001" || f.model_family == "Anthropic/Claude"));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

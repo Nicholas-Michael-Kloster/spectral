@@ -24,7 +24,7 @@
 |------|----------|-----------------|
 | NSA Ghidra | 0 | 0 |
 | CISA Malcolm | 0 | 0 |
-| BC-SECURITY Empire | 0 | 0 (1 FP found and fixed — see below) |
+| BC-SECURITY Empire | 0 | 0 (1 FP found and fixed - see below) |
 | Certipy | 0 | 0 |
 | PowerSploit | 0 | 0 |
 | theZoo (wrappers) | 0 | 0 |
